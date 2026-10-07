@@ -1,5 +1,5 @@
-name: cue
-description: "cue"
+name: palink
+description: "PA联界"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -44,8 +44,13 @@ dependencies:
   liquid_glass_widgets: ^1.8.1
   flutter_localizations:
     sdk: flutter
-
+  flutter_animate: ^4.5.2
+  # 取头像：相册/相机。全工程只在 lib/utils/avatar_source.dart 里 import 它。
+  image_picker: ^1.2.4
+  cached_network_image: ^4.0.4
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_launcher_icons: ^0.14.4
@@ -72,12 +77,14 @@ flutter:
   assets:
     - .env
     - assets/agents/
+    - assets/branding/palink-logo.png
 
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: assets/agents/agent-support.png
+  image_path: assets/branding/palink-logo.png
   remove_alpha_ios: true
+  background_color: "#151513"
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -1,0 +1,184 @@
+# PA联界 移动端（Flutter）代码结构
+
+> 分层式目录：页面、组件、接口、模型、工具各一个目录，靠文件名找代码，不靠层级深度。
+> 依据：`docs/prd-palink-v1-mvp.md` §7（移动端约束）、§10（接口）；后端 `Result{code,msg,data}` 信封、`Authorization` 头无 Bearer、路径无 `/api` 前缀。
+
+## 0. 我要写 X，放哪
+
+| 要做的事 | 落点 |
+| --- | --- |
+| 写一个页面 | `lib/pages/<模块>/xxx_page.dart`（一屏一文件） |
+| 抽一个组件 | 本页专用 → 写在页面文件底部的私有类；被第二个页面用到 → 才建 `lib/widgets/` |
+| 改 dio / 网络封装 | `lib/network/http.dart`（全工程只有这一个文件碰 dio） |
+| 改后端地址 | 项目根 `.env` 的 `API_BASE_URL`（不在命令行传），改完重新 run |
+| 加一个后端接口 | `lib/api/<模块>_api.dart` 加一个方法，响应结构在 `lib/models/<实体>.dart` |
+| 加全局状态 | `lib/providers/<模块>_providers.dart` |
+| 加一句界面文案 | `lib/l10n/app_zh.arb` + `app_en.arb` 各加一个 key，再 `fvm flutter gen-l10n` |
+| 加工具函数 | `lib/utils/`（时间显示在 `format.dart`，失败文案映射在 `labels.dart`） |
+| 处理一次请求失败的文案 | 句子加进 arb，网络层只报 `FailureKind`；界面调 `describeFailure(e, l10n)` |
+| 加路由 | `lib/routes.dart`（path 常量 + `createAppRouter`） |
+
+## 1. 目录树（只列已存在的文件）
+
+```
+.env                             # 项目根：API_BASE_URL=http://localhost:9999（模拟器要填 http://10.0.2.2:9999，真机填局域网 IP）
+                                 #   值编译进包里，改完要重新 run/build 才生效
+lib/
+├── main.dart                      # 入口：绑定初始化 → 玻璃着色器预热 → 一次读盘取回 token 与偏好 → ProviderScope(overrides) + wrap + runApp
+│                                  #   首屏由 token 决定：有 token 进 /agents，没有进 /login；画哪一档主题由偏好决定
+├── app.dart                       # PalinkApp：MaterialApp.router（theme/darkTheme/themeMode、router、locale、localizationsDelegates）
+│                                  #   还挂那条 `ref.listen(sessionProvider)`：会话一失效就回 /login
+├── config/
+│   ├── env.dart                   # 读项目根 `.env`（打进包内资源）：API_BASE_URL、5s 超时（PRD §7.6）、个推三个客户端标识
+│   │                              #   main.dart 里 runApp 前 await Env.load()；缺 key 直接抛错，不静默用默认值
+│   └── theme.dart                 # PA联界 色彩 token（亮/暗两档）→ ThemeData；契约见 `docs/brand-palink.md`
+├── routes.dart                    # RoutePath 常量表 + createAppRouter(initialLocation)
+├── network/
+│   └── http.dart                  # dio 的唯一落点：Dio 单例（baseUrl、超时）、拦截器注入 Authorization（无 Bearer）、
+│                                  #   解 Result{code,msg,data}、非 2xx 与 DioException 统一转 Failure、401 回调清会话
+│                                  #   发请求前用 connectivity_plus 判一次：设备无连接直接失败，不等 5s 超时。
+│                                  #   全工程只有这里引用 Connectivity()，页面不查网络状态
+│                                  #   对外只有 get<T>/post<T>/put<T>/postFile<T> + decode（multipart 只走 postFile，
+│                                  #   上传超时单列一份：`Http.uploadTimeout`）。Failure 两种来源：
+│                                  #     Failure.backend(code, msg) —— 后端的 msg（中文，由后端负责）
+│                                  #     Failure.local(kind) —— 无网络/超时/已取消/连不上/服务器异常/返回结构不对，
+│                                  #       这一层不写任何界面文字，句子在 arb，由 utils/labels.dart 渲染
+├── storage/                       # 设备上的两份状态各一个文件，这两处之外不碰存储
+│   ├── token_storage.dart         #   账号态：会话 token 读写（当前介质 shared_preferences）
+│   └── settings_storage.dart      #   设备偏好：主题档 + 界面语言，各一个键；读不出来的值回产品默认（深色/zh）
+├── api/                           # 后端接口面：一个模块一个文件，打开就能看全该模块的端点
+│   ├── auth_api.dart              #   POST /auth/login
+│   ├── user_api.dart              #   GET  /user/profile（当前登录用户，身份取自会话，不传 id）
+│   │                              #   PUT  /user/profile：自助改头像，body 只带存下来的 key
+│   ├── file_api.dart              #   POST /file/upload（multipart）→ FileVO；上传只拿 key，业务字段存 key 不存 URL
+│   ├── conversation_api.dart      #   GET /conversation/page、POST /conversation（幂等开单聊）、
+│   │                              #   GET/POST /conversation/{id}/messages、PUT /conversation/{id}/read
+│   └── agent_api.dart             #   GET  /agent/page：一页取满 100（= 后端 PageLimit.MAX_SIZE），按 total 续翻，
+│                                  #     对上层只暴露"本人整份列表"。翻页是接口形状，不是让界面去处理的交互
+├── models/                        # 响应模型，字段名与后端 VO/实体一致；请求体不建 DTO 文件，由 api 方法参数直接拼 body
+│   ├── user.dart                  #   只建模界面要显示的字段（id/username/nickname/avatar/email/phone/lastLoginTime）
+│   ├── login_vo.dart              #   LoginVO{token, user}
+│   ├── file_vo.dart               #   FileVO{key,url,size,width,height,contentType}：url 只用于当场回显
+│   ├── conversation.dart          #   会话行：id/agentId/lastSeq/unread/agentName/agentAvatar/lastDigest/lastType/lastMessageAt
+│   ├── message.dart               #   消息：按 type 分 TEXT/IMAGE/FILE/ORDER，渲染由类型驱动
+│   └── agent.dart                 #   GET /agent/page 的 records：id/name/avatar→avatars/systemPrompt/status/create+updateTime，
+│                                  #     isGroup = 头像多于一个，lastActiveAt 给列表右侧的相对时间
+├── providers/
+│   ├── app_providers.dart         #   httpProvider、authApiProvider、userApiProvider、agentApiProvider、
+│   │                              #   conversationApiProvider、fileApiProvider、avatarSourceProvider（取图的 image_picker 缝）、
+│   │                              #   storedTokenProvider、appVersionProvider
+│   │                              #   SessionNotifier + sessionProvider：token 与当前用户的全局状态，登录/拉资料/清会话都在这
+│   │                              #   appVersionProvider 用 package_info_plus 取"版本+构建号"
+│   ├── agent_providers.dart       #   agentListProvider：本人智能体列表。更新走下拉刷新重取整份；
+│   │                              #     有新消息要实时到达是"推送通道"那一层的事，与这里分页取全无关
+│   ├── chat_providers.dart        #   conversationListProvider（首页那一格）、conversationOfAgentProvider、
+│   │                              #     chatMessagesProvider（会话页那一页消息）
+│   └── settings_providers.dart    #   设备偏好：themeModeProvider + localeProvider。
+│                                  #     启动时由 main.dart 把读回来的那份注进 storedSettingsProvider，两个 Notifier 从它取值；
+│                                  #     切档/切语言都立刻写盘，默认深色 + zh（缺省值定在存储层，不在这里）
+├── l10n/                          # app_zh.arb（模板）+ app_en.arb；app_localizations*.dart 是 gen-l10n 生成物，不手改
+├── pages/
+│   ├── shell/home_page.dart       # GlassScaffold + GlassTabBar.bottom：五个 tab（会话 / 通讯录 / 云电脑 / Tokens / 我的），
+│   │                              #   只显示图标（不传 label，但传 semanticLabel，读屏仍会念出这一格是什么）
+│   │                              #   tab 顺序必须与 routes.dart 的 branch 顺序一致：goBranch(index) 按这一列下标跳
+│   │                              #   tab 体外包了一层 Material(transparency)：GlassScaffold 不给 Material 祖先，
+│   │                              #   DropdownButton / InkWell 不包就直接断言失败（真机踩过，测试有回归用例）
+│   │                              #   barHeight / verticalPadding 传的是 config/metrics.dart 的 AppMetrics 常量：
+│   │                              #   GlassScaffold.extendBody 默认 true，body 从玻璃栏底下穿过，所以每个可滚动的
+│   │                              #   tab 页都要自己垫 EdgeInsets.only(bottom: … + AppMetrics.bottomInset(context))
+│   │                              #   （= 栏占位 104 + 底部安全区）——不垫最后一行永远滚到栏下面、点不到
+│   ├── auth/login_page.dart       # /login：用户名 + 密码 + 校验 + 失败原因，成功后 go(/agents)
+│   ├── conversation/conversation_list_page.dart # tab1 首页：会话列表（标题 navChats）
+│   │                              #   一行 = 头像 / 名称 / 摘要 / 相对时间 / 未读角标（超过 99 收成 99+）
+│   │                              #   摘要与非文本类型词都查 arb（digestImage/File/Order），不裸出 JSON 或空串
+│   │                              #   点一行 → context.push('/chat', extra: conversation.agentId)
+│   │                              #   空态：一句 conversationListEmpty + 一个去 /contacts 的 FilledButton.tonal
+│   ├── contacts/contacts_page.dart # tab2 通讯录：标题下面一行三件——搜索在左、Agent / 好友双 tab 居中（GlassTabBar.inline
+│   │                              #   被 Expanded 夹住，只占两个按钮剩下的那段宽，不拉满整行）、加号在右
+│   │                              #   Agent = 本人全部智能体（数据源 agentListProvider）；好友本轮只有空态
+│   │                              #   搜索 GlassIconButton（暂不响应）；加号 GlassMenu 的内容按 tab 分：
+│   │                              #   Agent 侧三选一（新建智能体 / 扫码创建 / 群组会话，文案在 arb），选定后才弹抽屉，抽屉标题就是所选入口名；
+│   │                              #   好友侧只有「添加好友」(contactsAddFriend)，入口先占位不响应——把创建智能体摆在好友 tab 的加号里是错入口
+│   │                              #   列表行 = 左头像 / 中(名称、systemPrompt 当摘要) / 右相对时间；
+│   │                              #     下方分割线让开头像、一直画到屏幕右缘（跨过时间列）
+│   │                              #   入场动画用 flutter_animate：每行 `.animate(delay: 70ms*index).fadeIn().slideX(begin: .25)`
+│   │                              #   点一行 → context.push('/chat', extra: agent.id)
+│   │                              #   加载中转圈、失败显示原因 + "重试"（可点）、空态一句文案，
+│   │                              #     整页可下拉刷新（ListView 加 AlwaysScrollable，空态也拉得动）
+│   │                              #   抽屉用普通 showModalBottomSheet：高 = 屏高 75%、宽必须显式 double.infinity
+│   │                              #     （SizedBox 只给 height 时宽度塌成 0，表现就是"抽屉没弹出来"）、只顶部左右圆角 24、
+│   │                              #     useRootNavigator: true（浮层挂 tab 分支会被 bottomBar 盖住）
+│   │                              #   不用 GlassModalSheet——整屏实时模糊他实测太卡；不放 showDragHandle——它自带 48pt 会吃掉比例
+│   │                              #   整页包 SafeArea(top)——GlassScaffold 只在传了 appBar 时才加顶部内边距
+│   ├── chat/chat_page.dart        # /chat：整屏页（在 ShellRoute 之外，不带底部导航），由列表 push 进来、extra 带 agentId
+│   │                              #   顶部左返回 / 右三个点，中间单个头像 + 会话名（名称与头像都取 open 回来的会话字段）
+│   │                              #   已读上报成功后 invalidate conversationListProvider——它不是 autoDispose，不这么做回首页角标还是旧的
+│   │                              #   底部输入条 = GlassTextField(placeholder 走 arb, prefixIcon 加号, suffixIcon 语音,
+│   │                              #     shape: LiquidRoundedRectangle(28), minHeight 56)；发送走 ConversationApi.send，
+│   │                              #     成功后 invalidate chatMessagesProvider 并重取（不自己往列表里插），再等 Agent 的回话
+│   │                              #   中间对话区就是 chatMessagesProvider 那一页消息：ListView.builder(reverse) 配
+│   │                              #     MessageBubble 按类型渲染，空态一句 chatEmpty，顶部"加载更早的消息"向后翻页
+│   ├── cloudpc/cloudpc_list_page.dart # tab3 云电脑列表（占位）
+│   ├── tokens/tokens_stats_page.dart  # tab4 Tokens 统计（占位）
+│   ├── profile/profile_page.dart  # tab5 我的：进页面拉 /user/profile 显示当前用户 + 头像卡（点开换头像）+ 设置入口 + 版本号。
+│   │                              #   语言和主题都不在这一页——它们都在设置页，这里只留一行入口（重复入口已删）
+│   └── profile/settings_page.dart # /settings：普通 push 路由（不在 tab 的 branch 里），带返回。语言与主题都在这一页改。三行：
+│                                  #   主题 SegmentedButton<ThemeMode> 三段、语言 SegmentedButton<Locale> 两段、退出登录描边红字。
+│                                  #   前两行改的是设备偏好（选了立刻写盘，重启读回，默认深色）；
+│                                  #   退出只清会话，跳转不在这里做——`app.dart` 那条 sessionProvider 监听把人带回 /login
+├── widgets/                       # 跨页面复用件：两个头像件（取图一个、多头像叠放一个）+ 消息气泡
+│   ├── app_avatar.dart            #   AppAvatar(url, size, square)：全站唯一的取图入口。
+│                                  #     url 为空 = "没头像" → 直接给主题色块，不发那一次必败的请求；
+│                                  #     http 开头走 Image.network（cacheWidth 按显示边长解码，取不到回落色块），
+│                                  #     否则 Image.asset（包内 key 取不到也回落同一块色块，不在解码处抛异常）
+│                                  #   square:true 圆角 12（列表行），否则圆形
+│   ├── agent_avatars.dart         #   AgentAvatars(avatars, size, square)：1 个平铺（就是一个 AppAvatar）；
+│   │                              #     多个叠放，最多露 3 个。取图与占位都在 AppAvatar，这里只管排布
+│   │                              #   两种模式盒子宽度都 = 真实簇宽，否则父级居中后视觉上会偏右
+│   │                              #   群组接口还没落地：单个头像一律直接用 AppAvatar，不必经这个件
+│   └── message_bubble.dart        #   MessageBubble(message, avatar)：会话页那条消息，按 `MessagePayload` 的具体类型
+│                                  #     switch 分派渲染（TEXT/IMAGE/FILE/ORDER）；哪一侧对齐看 `message.fromMe`
+└── utils/
+    ├── avatar_source.dart         # image_picker 的那道缝：`AvatarSource`（fromCamera / fromGallery）+ 默认实现，
+    │                              #   界面只认 `PickedImage{bytes,filename}`；测试注一个假的就能不碰相册
+    ├── format.dart                # 时间显示（后端 LocalDateTime → "年-月-日 时:分"）
+    └── labels.dart                # describeFailure(Failure, l10n)：把 FailureKind 翻成当前语言的句子
+test/app_test.dart                 # 冒烟：无 token 落登录页 / 首页会话列表（摘要·角标·图片占位）/ 两个列表页的失败·空·转圈三态 /
+│                                  #   通讯录双 tab 与好友空态 / 五个 tab 点哪格进哪页 / 加号→菜单→75% 抽屉 /
+│                                  #   进会话页与返回 / 读完回首页角标掉下去 / 我的页在玻璃 tab 里渲染可点件（Material 祖先回归）/
+│                                  #   换头像那条三步链（取图→上传→写回）与它的失败·取消·重入各支 /
+│                                  #   偏好落盘与读回（主题三档 + 语言，全新安装默认深色）/ 设置页两档主题两种语言 /
+│                                  #   登录页两档主题两种语言（取色全部来自主题）/
+│                                  #   AppAvatar 与 AgentAvatars 的取图与排布
+test/utils/labels_test.dart        # 失败文案在 zh/en 下各取哪句
+```
+
+## 2. 规则（5 条）
+
+1. **单向依赖**：`pages → providers → api → network`。`models`、`config`、`utils`、`l10n` 谁都能引；`api/`、`providers/`、`network/` 不 import `pages/`。
+2. **组件归属只有一条判据**：只在本页用 → 页面文件底部的私有类；被第二个页面用到 → 才移到 `widgets/`（现在的住户：`app_avatar.dart` 取图与占位，会话行、通讯录行、消息气泡和会话页顶部那一行（chat_page.dart:93）都在用；`agent_avatars.dart` 只管多头像排布，服务的是还没落地的群组会话，**今天没有任何页面在消费它**，只剩组件测试守着——别把它当成活界面表面，也别据此再往里加通用件；`message_bubble.dart` 是这条判据上先住进来的一位，今天只有 chat_page 在用，等第二个消费者出现才算真站住）。
+3. **一个端点只出现一次**：接口定义只在 `api/<模块>_api.dart`；页面不直接调 `http`。文案只写在 arb 里，页面不写死中文或英文字面量。
+4. **不预置抽象**：不建 repository / domain / 抽象接口（单数据源下它是第二份事实，`api/` 文件即数据层）、不建 DTO 文件、不建 barrel 导出、不给未实现的接口留空目录或空文件。
+5. **界面不裸出细节**：时间只走 `utils/format.dart`，颜色间距字号只取 `config/theme.dart`（色值契约在 `docs/brand-palink.md`），触控目标不小于 44×44（PRD §7.6）。
+
+## 3. 范围与未决
+
+1. **`/user/profile` 是这轮为移动端补的自助接口**（后端 `ProfileController`，`@SaCheckLogin`）。`/user/**` 的其余端点整类要 admin 角色，App 不用；身份一律取自会话，不接受 id 入参。
+2. **token 明文落盘是你拍的**：`shared_preferences`，重启自动带 token 进首页。换加密存储只改账号态这一处（`storage/token_storage.dart`）；设备偏好在 `storage/settings_storage.dart`，主题与语言两个键，不加密、也不随退出登录清掉。
+3. **401 会清会话并被请回登录页**：`http.dart` 的 `onUnauthorized` 清 token 与用户，`app.dart` 那条 `ref.listen(sessionProvider)` 看到"从已登录变成没登录"就 `router.go(/login)`——手动退出走的是同一条。这一条以前写的是"只清会话、没有全局 redirect"，那条已经不作数了。
+4. **Tokens 统计没有对应后端接口**：全仓未定义用量/计费口径（PRD §1.3 把计费列二期）。页面是占位，别先建 `api/` 文件猜路径。
+5. **CloudPC 只列实例**：手机不做桌面操控（旁观、接管、noVNC/RFB、WSS 全部移出范围，不建 `ws` 一类目录）。
+6. **`/library`、`/event`、`/task` 这组接口后端还没有**：对应的 `api/` 与 `models/` 文件等接口落地再建，`/role`、`/init` 是后台能力不进 App。
+7. **一行备注**：PRD §1.3/§7.1 仍写"MVP 只做响应式 H5+PWA、Web Push"，工程是 Flutter；桌面旁观/接管也已缩范围。这几处要不要我改 PRD，你说一声。
+
+## 4. 本机命令
+
+`flutter` 与 `dart` 不在 PATH，SDK 由 fvm 管理（`/opt/homebrew/bin/fvm`，默认 3.47.5 / Dart 3.13.4）：
+
+```bash
+cd cue
+fvm flutter pub get · analyze · test · gen-l10n · run
+fvm flutter build bundle   # 只想确认资源（.env）有没有进包时用这个，不走 Android 工具链
+```
+
+iOS 构建走不了：本机无 Xcode。

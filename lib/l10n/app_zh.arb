@@ -1,0 +1,110 @@
+{
+  "navChats": "会话",
+  "navCloudPcs": "云电脑",
+  "navTokens": "Tokens",
+  "navProfile": "我的",
+  "pageCloudPcs": "云电脑列表",
+  "pageTokens": "Tokens 统计",
+  "loginTitle": "登录 PA联界",
+  "loginWelcome": "欢迎回来",
+  "loginShowPassword": "显示密码",
+  "loginHidePassword": "隐藏密码",
+  "loginHeroEyebrow": "CUE · 智能体工作空间",
+  "loginHeroSubtitle": "你的 Agent 团队，随时为你接力。",
+  "loginUsernameHint": "输入用户名",
+  "loginPasswordHint": "输入密码",
+  "loginLanguage": "切换语言",
+  "loginFooter": "登录后继续你的工作",
+  "loginUsername": "用户名",
+  "loginPassword": "密码",
+  "loginSubmit": "登录",
+  "loginSubmitting": "登录中…",
+  "loginUsernameRequired": "请输入用户名",
+  "loginPasswordRequired": "请输入密码",
+  "profileTitle": "我的",
+  "profileNickname": "昵称",
+  "profileUsername": "用户名",
+  "profileEmail": "邮箱",
+  "profilePhone": "手机号",
+  "profileLastLogin": "最近登录",
+  "profileNotLoggedIn": "未登录",
+  "profileLoadFailed": "资料加载失败，点击重试",
+  "languageZh": "简体中文",
+  "languageEn": "English",
+  "profileVersion": "版本",
+  "chatInputHint": "消息",
+  "chatMore": "更多",
+  "chatMembers": "{count} 位成员",
+  "@chatMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "menuNewAgent": "新建智能体",
+  "menuCreateFromScan": "扫码创建",
+  "menuGroupChat": "群组会话",
+  "agentSearch": "搜索智能体",
+  "agentCreate": "新建智能体",
+  "agentListEmpty": "还没有智能体",
+  "agentListLoadFailed": "智能体列表加载失败，点击重试",
+  "retry": "重试",
+  "timeYesterday": "昨天",
+  "timeDaysAgo": "{count} 天前",
+  "@timeDaysAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "failureOffline": "设备当前无网络，请检查网络连接",
+  "failureTimeout": "请求超时，请稍后重试",
+  "failureCanceled": "请求已取消",
+  "failureConnection": "网络连接失败，请稍后重试",
+  "failureServer": "服务器异常，请稍后重试",
+  "failureBadResponse": "接口返回异常，请稍后重试",
+  "chatEmpty": "还没有消息",
+  "chatLoadFailed": "消息加载失败，点击重试",
+  "chatSendFailed": "发送失败",
+  "msgUnknown": "不支持的消息类型（{type}）",
+  "msgActionSoon": "这个操作还没接上",
+  "orderTotal": "合计",
+  "orderAction": "查看订单",
+  "chatSend": "发送",
+  "@msgUnknown": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "chatLoadOlder": "加载更早的消息",
+  "navContacts": "通讯录",
+  "contactsTabAgents": "Agent",
+  "contactsTabFriends": "好友",
+  "contactsFriendsEmpty": "好友还没做",
+  "contactsAddFriend": "添加好友",
+  "conversationListEmpty": "还没有会话",
+  "conversationListEmptyHint": "去通讯录找一个 Agent 聊聊",
+  "conversationListLoadFailed": "会话列表加载失败，点击重试",
+  "digestImage": "[图片]",
+  "digestFile": "[文件]",
+  "digestOrder": "[订单]",
+  "profileAvatar": "头像",
+  "profileAvatarFromGallery": "从相册选择",
+  "profileAvatarFromCamera": "拍照",
+  "profileAvatarUploading": "上传中",
+  "profileAvatarFailed": "头像没换上，点击重试",
+  "profileAvatarUnsupportedType": "HEIC 这类格式传不了，换一张 jpg/png，或在相机里关掉「高效格式」",
+  "profileAvatarTooLarge": "图片超过 10MB，换一张小一点的",
+  "profileSettings": "设置",
+  "settingsTitle": "设置",
+  "settingsTheme": "主题",
+  "settingsLanguage": "语言",
+  "themeSystem": "跟随系统",
+  "themeLight": "浅色",
+  "themeDark": "深色",
+  "settingsLogout": "退出登录"
+}

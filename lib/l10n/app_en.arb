@@ -1,0 +1,111 @@
+{
+  "navChats": "Chats",
+  "navCloudPcs": "Cloud PCs",
+  "navTokens": "Tokens",
+  "navProfile": "Profile",
+  "pageCloudPcs": "Cloud PC list",
+  "pageTokens": "Token usage",
+  "loginTitle": "Sign in to PA联界",
+  "loginWelcome": "Welcome back",
+  "loginShowPassword": "Show password",
+  "loginHidePassword": "Hide password",
+  "loginHeroEyebrow": "CUE · AGENT WORKSPACE",
+  "loginHeroSubtitle": "Your agents are ready when you are.",
+  "loginUsernameHint": "Enter your username",
+  "loginPasswordHint": "Enter your password",
+  "loginLanguage": "Change language",
+  "loginFooter": "Sign in to continue your work",
+  "loginUsername": "Username",
+  "loginPassword": "Password",
+  "loginSubmit": "Sign in",
+  "loginSubmitting": "Signing in…",
+  "loginUsernameRequired": "Username is required",
+  "loginPasswordRequired": "Password is required",
+  "profileTitle": "Profile",
+  "profileNickname": "Nickname",
+  "profileUsername": "Username",
+  "profileEmail": "Email",
+  "profilePhone": "Phone",
+  "profileLastLogin": "Last sign-in",
+  "profileNotLoggedIn": "Not signed in",
+  "profileLoadFailed": "Failed to load profile, tap to retry",
+  "languageZh": "简体中文",
+  "languageEn": "English",
+  "profileVersion": "Version",
+  "chatInputHint": "Message",
+  "chatMore": "More",
+  "chatMembers": "{count} members",
+  "@chatMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "menuNewAgent": "New agent",
+  "menuCreateFromScan": "Create from scan",
+  "menuGroupChat": "Group chat",
+  "agentSearch": "Search agents",
+  "agentCreate": "Create agent",
+  "agentListEmpty": "No agents yet",
+  "agentListLoadFailed": "Couldn't load your agents. Tap to retry.",
+  "retry": "Retry",
+  "timeYesterday": "Yesterday",
+  "timeDaysAgo": "{count} days ago",
+  "@timeDaysAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "failureOffline": "No network connection. Check your network and try again.",
+  "failureTimeout": "The request timed out. Please try again.",
+  "failureCanceled": "Request canceled.",
+  "failureConnection": "Couldn't reach the server. Please try again.",
+  "failureServer": "Server error. Please try again later.",
+  "failureBadResponse": "Unexpected response from the server.",
+  "chatEmpty": "No messages yet",
+  "chatLoadFailed": "Couldn't load messages. Tap to retry.",
+  "chatSendFailed": "Send failed",
+  "msgUnknown": "Unsupported message type ({type})",
+  "msgActionSoon": "This action isn't wired up yet",
+  "orderTotal": "Total",
+  "orderAction": "View order",
+  "chatSend": "Send",
+  "@msgUnknown": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "chatLoadOlder": "Load earlier messages",
+  "navContacts": "Contacts",
+  "contactsTabAgents": "Agent",
+  "contactsTabFriends": "Friends",
+  "contactsFriendsEmpty": "Friends aren't supported yet",
+  "contactsAddFriend": "Add friend",
+  "conversationListEmpty": "No conversations yet",
+  "conversationListEmptyHint": "Pick an Agent in Contacts to start",
+  "conversationListLoadFailed": "Couldn't load your conversations. Tap to retry.",
+  "digestImage": "[Image]",
+  "digestFile": "[File]",
+  "digestOrder": "[Order]",
+  "profileAvatar": "Avatar",
+  "profileAvatarFromGallery": "Choose from gallery",
+  "profileAvatarFromCamera": "Take a photo",
+  "profileAvatarUploading": "Uploading",
+  "profileAvatarFailed": "Avatar not updated. Tap to retry.",
+  "profileAvatarUnsupportedType":
+    "That format can't be uploaded (HEIC from some cameras). Pick a JPG/PNG, or turn off High Efficiency.",
+  "profileAvatarTooLarge": "That image is over 10MB. Pick a smaller one.",
+  "profileSettings": "Settings",
+  "settingsTitle": "Settings",
+  "settingsTheme": "Theme",
+  "settingsLanguage": "Language",
+  "themeSystem": "System",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "settingsLogout": "Sign out"
+}
