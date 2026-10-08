@@ -48,6 +48,8 @@ dependencies:
   # 取头像：相册/相机。全工程只在 lib/utils/avatar_source.dart 里 import 它。
   image_picker: ^1.2.4
   cached_network_image: ^4.0.4
+  # 实时通道（`lib/realtime/`）；生产代码里只有 realtime_service.dart import 它。
+  web_socket_channel: ^3.0.0
 dev_dependencies:
   integration_test:
     sdk: flutter
