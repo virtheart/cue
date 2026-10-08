@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show WebSocketException;
+import 'dart:io' show HttpServer, InternetAddress, WebSocketException;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -261,6 +261,109 @@ void main() {
     await _until(() => channel.sent.length >= 2);
 
     expect(channel.sent.take(2), everyElement('{"v":1,"type":"ping"}'));
+  });
+
+  test('stop() 之后心跳不再往连接里写', () async {
+    final channel = _FakeChannel();
+    final service = RealtimeService(
+      apiBaseUrl: () => 'http://x:1',
+      connect: (uri, headers) async => channel,
+      backoff: (_) => const Duration(milliseconds: 10),
+      pingInterval: const Duration(milliseconds: 15),
+    );
+    addTearDown(service.stop);
+
+    final connected = service.connects.first;
+    service.start('t');
+    await connected;
+    await _until(() => channel.sent.length >= 2);
+
+    await service.stop();
+    final frozen = channel.sent.length;
+    // 再等四个心跳周期：停机漏取消定时器的话，这里会继续涨。
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(channel.sent.length, frozen);
+  });
+
+  test('远端断开后心跳随之取消，旧连接不再收到 payload', () async {
+    final first = _FakeChannel();
+    final second = _FakeChannel();
+    var calls = 0;
+    final service = RealtimeService(
+      apiBaseUrl: () => 'http://x:1',
+      connect: (uri, headers) async => calls++ == 0 ? first : second,
+      backoff: (_) => const Duration(milliseconds: 10),
+      pingInterval: const Duration(milliseconds: 15),
+    );
+    addTearDown(service.stop);
+
+    final connected = service.connects.first;
+    service.start('t');
+    await connected;
+    await _until(() => first.sent.length >= 2);
+
+    first.drop();
+    await _until(() => calls == 2); // 已按退避重连到第二条
+    final frozen = first.sent.length;
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(first.sent.length, frozen);
+    // 心跳只是换了目标连接，不是整体停了：新连接照发。
+    expect(second.sent, isNotEmpty);
+  });
+
+  test('错误文本里只是恰好带 "401" 字样时不当作握手 401：照常退避重试', () async {
+    var calls = 0;
+    final service = RealtimeService(
+      apiBaseUrl: () => 'http://x:1',
+      connect: (uri, headers) async {
+        calls++;
+        // 真实形态里数字串 401 可能出现在端口、毫秒数等位置；
+        // 冻结契约的握手拒绝文本是 "HTTP status code: 401"，两者必须分得开。
+        throw WebSocketChannelException(
+          "WebSocketException: Connection to 'ws://x:1/ws' timed out after 4010 ms",
+        );
+      },
+      backoff: (_) => const Duration(milliseconds: 10),
+    );
+    final rejected = <void>[];
+    final sub = service.unauthorized.listen(rejected.add);
+    addTearDown(() async {
+      await sub.cancel();
+      await service.stop();
+    });
+
+    service.start('t');
+    await _until(() => calls >= 3); // 误判成 401 的话这里第二次调用都不会有
+
+    expect(rejected, isEmpty);
+  });
+
+  test('默认建连在握手无响应时按 Env.requestTimeout 放弃并退避重试', () async {
+    // 本地"半开"服务端：TCP 接住、收下 upgrade 请求、永不回响应——死网络首连的等价位。
+    // 默认建连带着 connectTimeout（Env.requestTimeout = 5 秒），第一次尝试应在 ~5 秒
+    // 被放弃、随后按退避发起第二次；漏掉这个参数时 WebSocket.connect 会一直挂着，
+    // 第二次请求永远不来，这条会在 deadline 上红。
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var requests = 0;
+    server.listen((request) {
+      requests++; // 只数不回：回了会让 connect 立刻失败，就量不到"卡住再放弃"。
+    });
+    final service = RealtimeService(
+      apiBaseUrl: () => 'http://127.0.0.1:${server.port}',
+      backoff: (_) => const Duration(milliseconds: 20),
+    );
+    addTearDown(service.stop);
+
+    service.start('t');
+    final deadline = DateTime.now().add(const Duration(seconds: 8));
+    while (requests < 2) {
+      if (DateTime.now().isAfter(deadline)) {
+        fail('第一次建连没有被 5 秒 connectTimeout 放弃（requests=$requests）');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(requests, greaterThanOrEqualTo(2));
   });
 
   test('默认值照冻结契约：心跳 30 秒，退避 1/2/4/8/16 封顶 30 秒', () {

@@ -207,17 +207,26 @@ class RealtimeService {
 
   bool _live(int generation) => !_stopped && generation == _generation;
 
-  /// 握手被拒的判定照冻结契约：错误文本里带 401。dart:io 在非 101 时抛
-  /// "…was not upgraded to websocket, HTTP status code: 401"，
-  /// 经 `WebSocketChannelException` 包装后 toString 仍带着它。
-  static bool _isUnauthorized(Object error) => error.toString().contains('401');
+  /// 握手被拒的判定照冻结契约：错误文本里带 `HTTP status code: 401`。dart:io 在非 101 时抛
+  /// "…was not upgraded to websocket, HTTP status code: 401"，经 `WebSocketChannelException`
+  /// 包装后 toString 仍带着它。只认这段完整文本，不认裸 `401`：端口号、超时毫秒数里
+  /// 出现同样的数字串是常有的事，误判会把还能用的连接停掉并走登出。
+  static bool _isUnauthorized(Object error) =>
+      error.toString().contains('HTTP status code: 401');
 
   /// 默认建连：自定义头只有 IO 实现支持（移动端就是 IO）；`ready` 成功才算连上。
+  ///
+  /// connectTimeout 用 `Env.requestTimeout`：没有它时死网络上首次建连会一直挂到 OS 超时
+  /// （分钟级），退避重连的"1s/2s/4s"承诺就成了空话。
   static Future<WebSocketChannel> _connectDefault(
     Uri uri,
     Map<String, String> headers,
   ) async {
-    final channel = IOWebSocketChannel.connect(uri, headers: headers);
+    final channel = IOWebSocketChannel.connect(
+      uri,
+      headers: headers,
+      connectTimeout: Env.requestTimeout,
+    );
     await channel.ready;
     return channel;
   }
