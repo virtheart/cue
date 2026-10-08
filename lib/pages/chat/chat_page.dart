@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart' show StateController;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -10,6 +11,7 @@ import '../../models/message.dart';
 import '../../network/http.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chat_providers.dart';
+import '../../providers/realtime_providers.dart';
 import '../../utils/labels.dart';
 import '../../widgets/app_avatar.dart';
 import '../../widgets/message_bubble.dart';
@@ -132,35 +134,90 @@ class _MessagesState extends ConsumerState<_Messages> {
   /// 已经上报给后端的游标，避免每次重建都 PUT 一次。
   int _reportedSeq = 0;
 
-  /// 等 Agent 回复期间的轮询：发出消息后启动，看到比它更新的 AGENT 消息就停。
-  /// 这是"还没有推送通道"期间的临时手段，不是设计目标——WS 上线后整段删掉。
-  Timer? _replyPoller;
+  /// 最近一帧里看到的最大 seq：兜底轮询的 `sinceSeq` 游标。
+  int _lastSeenSeq = 0;
+
+  /// 等 Agent 回复期间的状态，`_waitingSinceSeq > 0` 即"在等"。
+  /// 结束的主路径是事件：桥收到本会话的 `message.created` 就拉增量，消息落进
+  /// `_room` 后看到更大的 AGENT seq 就收工。定时器只是兜底（见 [_fallbackCatchUp]）。
+  Timer? _replyFallback;
   int _waitingSinceSeq = 0;
   DateTime? _waitingSince;
 
+  /// 本会话在全局"当前会话"里的那份写值。存控制器本体而不是在 dispose 里
+  /// `ref.read`：widget 卸载时 ref 已不可用（Riverpod 3 会直接抛）。
+  late final StateController<String?> _activeConversation;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeConversation = ref.read(activeConversationIdProvider.notifier);
+    // initState 还在建树阶段，直接写 provider 会被 Riverpod 拒绝；推迟到本帧的
+    // 同步段之后（微任务），那时 setState 通知是安全的。没写成（页面先被弹掉）
+    // 就等于没有可清的，dispose 那边也不会误清。
+    final conversationId = widget.conversation.id;
+    scheduleMicrotask(() {
+      if (mounted) {
+        _activeConversation.state = conversationId;
+      }
+    });
+  }
+
   @override
   void dispose() {
-    _replyPoller?.cancel();
+    _replyFallback?.cancel();
+    // 与 initState 同理：dispose 也在拆树阶段，写要推迟。两个守卫——provider 已被
+    // 销毁（应用退出/测试收尾）时没有可清的东西；值已不是本会话（转场里新一页
+    // 接管了）时不许把它清掉。
+    final conversationId = widget.conversation.id;
+    scheduleMicrotask(() {
+      if (_activeConversation.mounted &&
+          _activeConversation.state == conversationId) {
+        _activeConversation.state = null;
+      }
+    });
     super.dispose();
   }
 
-  /// 开始等回复。超过 90 秒没等到就停，避免模型出错时留下一个永动的轮询。
+  /// 发出消息后开始等回复。
+  ///
+  /// 事件是主路径（正常时序下等待由事件结束，定时器一次都不响）；15 秒兜底轮询
+  /// 只在 WS 断线时才有活干。90 秒没等到就停，避免模型出错时留下一个永动的定时器。
   void waitForReplyAfter(int sentSeq) {
     _waitingSinceSeq = sentSeq;
     _waitingSince = DateTime.now();
-    _replyPoller?.cancel();
-    _replyPoller = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (!mounted) {
-        return;
-      }
-      if (DateTime.now().difference(_waitingSince!) >
-          const Duration(seconds: 90)) {
-        _replyPoller?.cancel();
-        _waitingSinceSeq = 0;
-        return;
-      }
-      ref.invalidate(chatMessagesProvider(widget.conversation.id));
-    });
+    _replyFallback?.cancel();
+    _replyFallback = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _fallbackCatchUp(),
+    );
+  }
+
+  /// 等待结束的唯一出口：事件驱动（[ `_room` ] 看到回复）与兜底超时都走它。
+  void _stopWaiting() {
+    _replyFallback?.cancel();
+    _replyFallback = null;
+    _waitingSinceSeq = 0;
+  }
+
+  /// 兜底不是主路径：WS 正常时事件已经结束等待、这个定时器早被取消；
+  /// 它只在断线时止损——按本地最大 seq 补一次增量。
+  Future<void> _fallbackCatchUp() async {
+    if (!mounted) {
+      return;
+    }
+    if (DateTime.now().difference(_waitingSince!) >
+        const Duration(seconds: 90)) {
+      _stopWaiting();
+      return;
+    }
+    try {
+      await ref
+          .read(chatMessagesProvider(widget.conversation.id).notifier)
+          .appendSince(_lastSeenSeq);
+    } on Failure {
+      // 兜底失败不打扰用户：下一跳还会再来，或由下一次事件/回前台对齐兜住。
+    }
   }
 
   @override
@@ -188,14 +245,16 @@ class _MessagesState extends ConsumerState<_Messages> {
     final myAvatar = ref.watch(sessionProvider.select((s) => s.user?.avatar));
     final messages = <Message>[..._older, ...recent];
     if (messages.isNotEmpty) {
+      _lastSeenSeq = messages.last.seq;
       _markReadUpTo(messages.last.seq);
     }
+    // 等待回复的结束条件：出现比发出 seq 更大的 AGENT 消息。事件（appendSince）
+    // 与兜底轮询落进来的消息都从这里经过，所以这里是唯一的收工点。
     if (_waitingSinceSeq > 0 &&
         messages.any(
           (m) => m.senderType == 'AGENT' && m.seq > _waitingSinceSeq,
         )) {
-      _replyPoller?.cancel();
-      _waitingSinceSeq = 0;
+      _stopWaiting();
     }
     return Column(
       children: [

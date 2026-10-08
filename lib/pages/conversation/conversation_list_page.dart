@@ -28,8 +28,9 @@ class ConversationListPage extends ConsumerWidget {
           Expanded(
             child: _ConversationList(
               state: ref.watch(conversationListProvider),
-              // 重取整份列表；旧数据在结果回来前继续显示（不 asReload，避免刷新时闪空态）。
-              onRefresh: () => ref.refresh(conversationListProvider.future),
+              // 重取整份列表；旧数据在结果回来前继续显示（控制器里原地刷新，不闪空态）。
+              onRefresh: () =>
+                  ref.read(conversationListProvider.notifier).refresh(),
             ),
           ),
         ],

@@ -1,0 +1,531 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/cupertino.dart' show CupertinoTextField;
+import 'package:flutter/material.dart' show AppLifecycleState, Icons, Widget;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:palink/api/agent_api.dart';
+import 'package:palink/api/conversation_api.dart';
+import 'package:palink/api/user_api.dart';
+import 'package:palink/app.dart';
+import 'package:palink/models/agent.dart';
+import 'package:palink/models/conversation.dart';
+import 'package:palink/models/message.dart';
+import 'package:palink/models/user.dart';
+import 'package:palink/providers/app_providers.dart';
+import 'package:palink/providers/chat_providers.dart';
+import 'package:palink/providers/realtime_providers.dart';
+import 'package:palink/realtime/realtime_event.dart';
+import 'package:palink/realtime/realtime_service.dart';
+import 'package:palink/routes.dart';
+
+// 实时接线层的用例：用假服务把 events/connects/unauthorized 三条流捏在手里，
+// 走真实链路（桥 → 控制器 → 页面）断言行为；不建真 socket、不碰真接口。
+
+/// `RealtimeService` 的假件：`implements` 而不是继承——真服务的退避/心跳一条都不该跑。
+/// 接口面的公开成员只有这五个：events/connects/unauthorized/start/stop。
+class _FakeRealtimeService implements RealtimeService {
+  final eventsController = StreamController<RealtimeEvent>.broadcast();
+  final connectsController = StreamController<int>.broadcast();
+  final unauthorizedController = StreamController<void>.broadcast();
+
+  /// `start(token)` 的轨迹：token 生命周期断言吃它。
+  final List<String> started = [];
+  int stopCalls = 0;
+
+  @override
+  Stream<RealtimeEvent> get events => eventsController.stream;
+
+  @override
+  Stream<int> get connects => connectsController.stream;
+
+  @override
+  Stream<void> get unauthorized => unauthorizedController.stream;
+
+  @override
+  void start(String token) => started.add(token);
+
+  @override
+  Future<void> stop() async => stopCalls++;
+
+  Future<void> dispose() async {
+    await eventsController.close();
+    await connectsController.close();
+    await unauthorizedController.close();
+  }
+}
+
+class _FakeAgentApi implements AgentApi {
+  @override
+  Future<List<Agent>> listAll() async => const [];
+}
+
+class _FakeUserApi implements UserApi {
+  @override
+  Future<User> profile() async => const User(id: 19, username: 'tester');
+
+  @override
+  Future<User> updateProfile({required String avatarKey}) =>
+      throw UnimplementedError();
+}
+
+/// 会话接口替身：列表/开聊/消息/发送都是可控的本地账本。
+class _FakeConversationApi implements ConversationApi {
+  _FakeConversationApi({required this.records, required this.room});
+
+  List<Conversation> records;
+  final List<Message> room;
+
+  int listAllCalls = 0;
+
+  /// 每次 `messages()` 的 sinceSeq（null = 取最近一页）。
+  /// "事件增量"与"兜底轮询"是否真的发生过、用哪个游标，都从这条轨迹读。
+  final List<int?> sinceSeqs = [];
+
+  @override
+  Future<List<Conversation>> listAll() async {
+    listAllCalls++;
+    return records;
+  }
+
+  @override
+  Future<Conversation> open(int agentId) async =>
+      records.firstWhere((conversation) => conversation.agentId == agentId);
+
+  @override
+  Future<List<Message>> messages(
+    String conversationId, {
+    int? sinceSeq,
+    int? beforeSeq,
+    int limit = 50,
+  }) async {
+    sinceSeqs.add(sinceSeq);
+    return [
+      for (final message in room)
+        if (sinceSeq == null || message.seq > sinceSeq) message,
+    ];
+  }
+
+  @override
+  Future<Message> send(String conversationId, {required String content}) async {
+    final seq = room.isEmpty ? 1 : room.last.seq + 1;
+    final sent = _message(
+      id: 'sent-$seq',
+      seq: seq,
+      senderType: 'USER',
+      text: content,
+    );
+    room.add(sent);
+    return sent;
+  }
+
+  @override
+  Future<void> markRead(String conversationId, int seq) async {}
+}
+
+final Conversation _c1 = Conversation(
+  id: 'c1',
+  agentId: 16,
+  lastSeq: 2,
+  unread: 0,
+  agentName: '行前助理',
+  agentAvatar: 'assets/images/agent_1.png',
+  lastDigest: '旧摘要',
+  lastType: 'TEXT',
+  lastMessageAt: DateTime(2026, 10, 9, 9),
+);
+
+final Conversation _c2 = Conversation(
+  id: 'c2',
+  agentId: 15,
+  lastSeq: 1,
+  unread: 0,
+  agentName: 'Researcher',
+  agentAvatar: 'assets/images/agent_2.png',
+  lastDigest: '另一条的摘要',
+  lastType: 'TEXT',
+  lastMessageAt: DateTime(2026, 10, 9, 8),
+);
+
+Message _message({
+  required String id,
+  required int seq,
+  required String senderType,
+  required String text,
+}) => Message.fromJson({
+  'id': id,
+  'conversationId': 'c1',
+  'seq': seq,
+  'senderType': senderType,
+  'type': 'TEXT',
+  'content': text,
+  'status': 'FINAL',
+  'createTime': '2026-10-09T09:00:00.000',
+});
+
+/// 服务端那侧发出来的 `message.created` 信封（走桥里的真实解析路径）。
+RealtimeEvent _created({
+  required String conversationId,
+  required int seq,
+  String senderType = 'AGENT',
+  String digest = '新消息摘要',
+  DateTime? at,
+}) => RealtimeEvent(
+  type: MessageCreatedEvent.eventType,
+  data: {
+    'conversationId': conversationId,
+    'seq': seq,
+    'agentId': 16,
+    'senderType': senderType,
+    'type': 'TEXT',
+    'digest': digest,
+    'lastMessageAt': (at ?? DateTime(2026, 10, 9, 12)).millisecondsSinceEpoch,
+  },
+);
+
+Widget _wrap({
+  required _FakeRealtimeService realtime,
+  required ConversationApi conversationApi,
+}) => ProviderScope(
+  overrides: [
+    realtimeServiceProvider.overrideWithValue(realtime),
+    conversationApiProvider.overrideWithValue(conversationApi),
+    agentApiProvider.overrideWithValue(_FakeAgentApi()),
+    userApiProvider.overrideWithValue(_FakeUserApi()),
+    storedTokenProvider.overrideWithValue('t'),
+  ],
+  child: PalinkApp(router: createAppRouter()),
+);
+
+ProviderContainer _containerOf(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(PalinkApp)));
+
+/// 进会话页并等首拉落定。
+Future<void> _openChat(WidgetTester tester) async {
+  await tester.tap(find.text('行前助理'));
+  await tester.pumpAndSettle();
+}
+
+/// 在输入条里发一条文本（玻璃输入框内部是 CupertinoTextField）。
+Future<void> _send(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(CupertinoTextField), text);
+  await tester.pump();
+  await tester.tap(find.byIcon(Icons.send));
+  await tester.pumpAndSettle();
+}
+
+/// 退到后台 / 回前台：按真实状态机走中间档。AppLifecycleListener 会校验转移合法性
+///（resumed ⇄ paused 不许直跳），跳过中间档就是一个断言异常。
+void _toBackground(WidgetTester tester) {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
+void _toForeground(WidgetTester tester) {
+  for (final state in [
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
+void main() {
+  testWidgets('服务跟着 token 走：有 token start、清会话 stop', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(records: [_c1, _c2], room: []);
+
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    expect(realtime.started, ['t']);
+
+    final container = _containerOf(tester);
+    await container.read(sessionProvider.notifier).clear();
+    await tester.pumpAndSettle();
+
+    expect(realtime.stopCalls, greaterThanOrEqualTo(1));
+  });
+
+  testWidgets('本会话事件：appendSince 把新消息落进页面，不弹横幅', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(
+      records: [_c1, _c2],
+      room: [
+        _message(id: 'm1', seq: 1, senderType: 'USER', text: '你好'),
+        _message(id: 'm2', seq: 2, senderType: 'AGENT', text: '第一条回复'),
+      ],
+    );
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+
+    await _openChat(tester);
+    final container = _containerOf(tester);
+    expect(container.read(activeConversationIdProvider), 'c1');
+
+    // 服务端先落库再发事件：桥用本地最大 seq（2）拉增量。
+    api.room.add(
+      _message(id: 'm3', seq: 3, senderType: 'AGENT', text: '第二条回复'),
+    );
+    realtime.eventsController.add(
+      _created(conversationId: 'c1', seq: 3, digest: '第二条回复'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(api.sinceSeqs, contains(2));
+    expect(find.text('第二条回复'), findsOneWidget);
+    expect(container.read(bannerProvider), isNull); // 人就在会话里，不弹
+
+    // 退出会话：当前会话清掉（转场后事件不再被当成"在看"）。
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
+    await tester.pumpAndSettle();
+    expect(container.read(activeConversationIdProvider), isNull);
+  });
+
+  testWidgets('本会话事件落在空会话上：整页重取，第一条消息不丢', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(records: [_c1], room: []); // 一条消息都还没有
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    await _openChat(tester);
+    expect(find.text('还没有消息'), findsOneWidget);
+
+    // 第一条消息到达：没有 sinceSeq 游标可给，整页重取。
+    api.room.add(
+      _message(id: 'm1', seq: 1, senderType: 'AGENT', text: '第一条消息来了'),
+    );
+    realtime.eventsController.add(
+      _created(conversationId: 'c1', seq: 1, digest: '第一条消息来了'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('第一条消息来了'), findsOneWidget);
+    expect(find.text('还没有消息'), findsNothing);
+  });
+
+  testWidgets('别的会话事件：横幅带解析好的内容、列表未读 +1 并前移', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(records: [_c1, _c2], room: []);
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+
+    final container = _containerOf(tester);
+    expect(container.read(bannerProvider), isNull);
+
+    realtime.eventsController.add(
+      _created(
+        conversationId: 'c2',
+        seq: 2,
+        digest: '来自 c2 的新消息',
+        at: DateTime(2026, 10, 9, 10),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final banner = container.read(bannerProvider)!;
+    expect(banner.conversationId, 'c2');
+    expect(banner.agentId, 15);
+    expect(banner.title, 'Researcher');
+    expect(banner.avatarUrl, 'assets/images/agent_2.png');
+    expect(banner.digest, '来自 c2 的新消息');
+
+    final list = container.read(conversationListProvider).value!;
+    expect(list.map((conversation) => conversation.id), ['c2', 'c1']);
+    expect(list.first.unread, 1); // 0 + 1
+    expect(list.first.lastSeq, 2);
+
+    // 自己发的消息不弹横幅，也不换掉当前这条。
+    realtime.eventsController.add(
+      _created(
+        conversationId: 'c2',
+        seq: 3,
+        senderType: 'USER',
+        digest: '我发的',
+        at: DateTime(2026, 10, 9, 11),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(bannerProvider)!.digest, '来自 c2 的新消息');
+  });
+
+  testWidgets('不在前台不弹横幅；回前台恢复并顺手对齐列表', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(records: [_c1, _c2], room: []);
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+
+    final container = _containerOf(tester);
+    _toBackground(tester);
+    realtime.eventsController.add(
+      _created(conversationId: 'c2', seq: 2, digest: '后台来的'),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(container.read(bannerProvider), isNull);
+
+    final callsBefore = api.listAllCalls;
+    _toForeground(tester);
+    await tester.pumpAndSettle();
+    expect(api.listAllCalls, callsBefore + 1); // resumed 对齐全量列表
+
+    realtime.eventsController.add(
+      _created(conversationId: 'c2', seq: 3, digest: '前台来的'),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(bannerProvider)!.digest, '前台来的');
+  });
+
+  testWidgets('重连成功（connects 增长）触发列表对齐；首次不重复拉', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(records: [_c1, _c2], room: []);
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    expect(api.listAllCalls, 1);
+
+    realtime.connectsController.add(1); // 首次连接：首拉已覆盖
+    await tester.pumpAndSettle();
+    expect(api.listAllCalls, 1);
+
+    realtime.connectsController.add(2); // 重连成功
+    await tester.pumpAndSettle();
+    expect(api.listAllCalls, 2);
+  });
+
+  testWidgets('回前台：列表对齐 + 在 chat 里补增量', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(
+      records: [_c1, _c2],
+      room: [
+        _message(id: 'm1', seq: 1, senderType: 'USER', text: '你好'),
+        _message(id: 'm2', seq: 2, senderType: 'AGENT', text: '第一条回复'),
+      ],
+    );
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    await _openChat(tester);
+
+    final callsBefore = api.listAllCalls;
+
+    _toBackground(tester);
+    _toForeground(tester);
+    await tester.pumpAndSettle();
+
+    // resumed 的对齐：列表重拉（基准取不精确——进会话那条"已读上报 → 列表
+    // 重取"的尾巴会在列表 tab 被盖住时懒落地，可能混进窗口），增量则精确钉住：
+    // 事件一条没发，[null, 2] 只可能来自 resync 的 appendSince(2)。
+    expect(api.listAllCalls, greaterThanOrEqualTo(callsBefore + 1));
+    expect(api.sinceSeqs, [null, 2]);
+  });
+
+  testWidgets('握手 401：停服务并走既有登出（会话被清）', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(records: [_c1, _c2], room: []);
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+
+    final container = _containerOf(tester);
+    expect(container.read(sessionProvider).isLoggedIn, isTrue);
+
+    realtime.unauthorizedController.add(null);
+    await tester.pumpAndSettle();
+
+    expect(container.read(sessionProvider).isLoggedIn, isFalse);
+    expect(realtime.stopCalls, greaterThanOrEqualTo(1));
+  });
+
+  test('chat 页不再有 2 秒周期轮询，兜底是 15 秒', () {
+    // 源文件级断言（grep 口径）：2 秒轮询这条路径被删掉、兜底是 15 秒，
+    // 钉的是"文件里不许再出现 2 秒周期"这个既成事实。
+    final source = File('lib/pages/chat/chat_page.dart').readAsStringSync();
+    expect(source, isNot(contains('Duration(seconds: 2)')));
+    expect(source, contains('Duration(seconds: 15)'));
+    expect(source, contains('Timer.periodic'));
+  });
+
+  testWidgets('等待回复：事件到达即结束，15 秒兜底不再响', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(
+      records: [_c1, _c2],
+      room: [
+        _message(id: 'm1', seq: 1, senderType: 'USER', text: '你好'),
+        _message(id: 'm2', seq: 2, senderType: 'AGENT', text: '第一条回复'),
+      ],
+    );
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    await _openChat(tester);
+
+    await _send(tester, '出发吧'); // sent seq = 3 → 等待以 3 为界
+    expect(find.text('出发吧'), findsOneWidget);
+
+    // WS 正常：回复由事件叫醒（服务端先落库）。
+    api.room.add(
+      _message(id: 'm4', seq: 4, senderType: 'AGENT', text: '收到，马上安排'),
+    );
+    realtime.eventsController.add(
+      _created(conversationId: 'c1', seq: 4, digest: '收到，马上安排'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('收到，马上安排'), findsOneWidget);
+    expect(api.sinceSeqs.where((seq) => seq == 3).length, 1); // 事件那条 appendSince(3)
+
+    // 再过 16 秒：等待已被事件结束，兜底定时器不许再响——期间一个 messages() 都不许有
+    //（数总长而不是数 seq==3：兜底真响的话它会用新的本地最大 seq，数老游标会漏）。
+    final callsAfterEvent = api.sinceSeqs.length;
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pump();
+    expect(api.sinceSeqs.length, callsAfterEvent);
+  });
+
+  testWidgets('等待回复：WS 断线时 15 秒兜底补一次增量，回复一到就收', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(
+      records: [_c1, _c2],
+      room: [
+        _message(id: 'm1', seq: 1, senderType: 'USER', text: '你好'),
+        _message(id: 'm2', seq: 2, senderType: 'AGENT', text: '第一条回复'),
+      ],
+    );
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    await _openChat(tester);
+
+    await _send(tester, '出发吧');
+    // 事件一直不来（WS 断着），但服务端已经落了回复。
+    api.room.add(
+      _message(id: 'm4', seq: 4, senderType: 'AGENT', text: '收到，马上安排'),
+    );
+
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump();
+    expect(find.text('收到，马上安排'), findsOneWidget);
+    expect(api.sinceSeqs.where((seq) => seq == 3).length, 1); // 兜底把回复拉回来了
+
+    // 回复一到，等待结束：再等一跳也没有第二次兜底（数总长，理由同上）。
+    final callsAfterReply = api.sinceSeqs.length;
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pump();
+    expect(api.sinceSeqs.length, callsAfterReply);
+  });
+}

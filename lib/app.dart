@@ -6,10 +6,11 @@ import 'config/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'network/http.dart';
 import 'providers/app_providers.dart';
+import 'providers/realtime_providers.dart';
 import 'providers/settings_providers.dart';
 import 'routes.dart';
 
-/// 应用根 Widget：挂主题、路由与语言，外加"会话在启动时该补齐什么"。
+/// 应用根 Widget：挂主题、路由与语言，外加"会话在启动时该补齐什么"与实时通道的接线。
 class PalinkApp extends ConsumerStatefulWidget {
   const PalinkApp({super.key, required this.router});
 
@@ -19,11 +20,26 @@ class PalinkApp extends ConsumerStatefulWidget {
   ConsumerState<PalinkApp> createState() => _PalinkAppState();
 }
 
-class _PalinkAppState extends ConsumerState<PalinkApp> {
+class _PalinkAppState extends ConsumerState<PalinkApp>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _hydrateSession();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// 回前台时对齐一次（列表 + 正在看的会话增量）；其余档位只更新桥的前台标记
+  /// （横幅只在用户看得到的时候弹）。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    ref.read(realtimeBridgeProvider).onLifecycle(state);
   }
 
   /// 冷启动只把 token 读回盘（`SessionNotifier.build`），会话里并没有"我是谁"。
@@ -44,6 +60,8 @@ class _PalinkAppState extends ConsumerState<PalinkApp> {
 
   @override
   Widget build(BuildContext context) {
+    // 实时通道的桥随根 widget 活着：token 变化启停服务，事件分发到列表/chat/横幅。
+    ref.watch(realtimeBridgeProvider);
     // 会话一旦失效（401，或被同端另一台设备顶掉）就回登录页。
     // 不这么做的话，用户会停在"重试"上——重试只会再次 401，而登录入口已经看不到了。
     ref.listen(sessionProvider, (previous, next) {
