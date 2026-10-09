@@ -21,7 +21,11 @@ import 'package:palink/routes.dart';
 
 /// 统计接口替身：记下每次问的 range，按 [respond] 回一份，可做成败与挂起。
 class _FakeUsageApi implements UsageApi {
-  _FakeUsageApi({this.failuresRemaining = 0, this.pending = false, this.respond});
+  _FakeUsageApi({
+    this.failuresRemaining = 0,
+    this.pending = false,
+    this.respond,
+  });
 
   /// 还剩几次调用要抛失败。**不能只败一次**：Riverpod 3 的 provider 失败会按
   /// 200ms/400ms/… 自动重试（`ProviderContainer.defaultRetry`，封顶 10 次），
@@ -205,16 +209,16 @@ void main() {
     final api = _FakeUsageApi();
     await tester.pumpWidget(_host(api));
     await tester.pumpAndSettle();
-    final scheme = Theme.of(
-      tester.element(find.byType(TokensStatsPage)),
-    ).colorScheme;
+    final scheme = Theme.of(tester.element(find.byType(TokensStatsPage)))
+        .colorScheme;
 
     // 起手是今日档：这颗胶囊是 primarySoft 面 + primarySoftText 字。
     Finder selectedPill() => find.byWidgetPredicate(
       (widget) =>
           widget is Container &&
           widget.decoration is BoxDecoration &&
-          (widget.decoration! as BoxDecoration).color == scheme.primaryContainer,
+          (widget.decoration! as BoxDecoration).color ==
+              scheme.primaryContainer,
     );
     expect(
       find.descendant(of: selectedPill(), matching: find.text('今日')),
@@ -252,6 +256,45 @@ void main() {
     expect(planner, lessThan(researcher));
     expect(find.text('800K'), findsOneWidget);
     expect(find.text('400K'), findsOneWidget);
+  });
+
+  testWidgets('缺名 Agent 行按契约回退破折号：null 与空串都画 —', (tester) async {
+    // 后端补齐不到名字（Agent 已删/查无此行）时 name 可能是 null 或空串；
+    // 契约的回退是 `—`（与 `_InfoRow`、`formatDateTime` 的空值口径同一条），不画空白。
+    final api = _FakeUsageApi(
+      respond: (_) => const UsageStats(
+        total: 300,
+        input: 100,
+        output: 200,
+        cached: 0,
+        calls: 2,
+        agents: [
+          UsageAgentStat(
+            agentId: 7,
+            name: null,
+            total: 200,
+            input: 80,
+            output: 120,
+            calls: 1,
+          ),
+          UsageAgentStat(
+            agentId: 8,
+            name: '',
+            total: 100,
+            input: 20,
+            output: 80,
+            calls: 1,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(_host(api));
+    await tester.pumpAndSettle();
+
+    // 两行各一处破折号；没有名字的那两行不出现空白名（Text('') 找不到）。
+    expect(find.text('—'), findsNWidgets(2));
+    expect(find.text(''), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('点 Agent 行进该 Agent 的会话，extra 带的是 agentId', (tester) async {
@@ -330,7 +373,11 @@ void main() {
     }
 
     expect(http.paths, ['/usage/tokens', '/usage/tokens', '/usage/tokens']);
-    expect(http.queries.map((q) => q['range']).toList(), ['today', '7d', 'all']);
+    expect(http.queries.map((q) => q['range']).toList(), [
+      'today',
+      '7d',
+      'all',
+    ]);
   });
 
   test('UsageStats.fromJson 按后端的字段名解，缺字段折成 0/空', () {

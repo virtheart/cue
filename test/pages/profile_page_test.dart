@@ -187,9 +187,9 @@ void main() {
     expect(style.fontSize, 12);
     expect(
       style.color,
-      Theme.of(
-        tester.element(find.byType(ProfilePage)),
-      ).colorScheme.onSurfaceVariant,
+      Theme.of(tester.element(find.byType(ProfilePage)))
+          .colorScheme
+          .onSurfaceVariant,
     );
     // 居中：文字块的横向中点就是页面内容区的横向中点。
     final page = tester.getRect(find.byType(ProfilePage));

@@ -11,6 +11,7 @@ final usageRangeProvider = StateProvider<UsageRange>((ref) => UsageRange.today);
 ///
 /// autoDispose：这份数据只有 Tokens 页在看，离开再回来重取一次，
 /// 期间 Agent 烧掉的量才看得到（与 conversationOfAgentProvider 同一口径）。
-final usageStatsProvider = FutureProvider.family.autoDispose<UsageStats, UsageRange>(
-  (ref, range) => ref.watch(usageApiProvider).tokens(range),
-);
+final usageStatsProvider = FutureProvider.family
+    .autoDispose<UsageStats, UsageRange>(
+      (ref, range) => ref.watch(usageApiProvider).tokens(range),
+    );

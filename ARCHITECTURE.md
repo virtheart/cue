@@ -121,7 +121,9 @@ lib/
 │   │                              #     成功后 invalidate chatMessagesProvider 并重取（不自己往列表里插），再等 Agent 的回话
 │   │                              #   中间对话区就是 chatMessagesProvider 那一页消息：ListView.builder(reverse) 配
 │   │                              #     MessageBubble 按类型渲染，空态一句 chatEmpty，顶部"加载更早的消息"向后翻页
-│   ├── tokens/tokens_stats_page.dart  # tab3 Tokens 统计（占位）
+│   ├── tokens/tokens_stats_page.dart  # tab3 Tokens 统计：GET /usage/tokens?range=today|7d|all 取聚合，
+│   │                              #   范围胶囊切换 + 总量卡（输入/输出比例条）+ 调用/缓存小卡 + 按 Agent 拆分行
+│   │                              #   （点一行进该 Agent 的会话，extra 带 agentId）；数字口径只有 formatTokens 一份
 │   ├── profile/profile_page.dart  # tab4 我的：进页面拉 /user/profile 显示当前用户 + 头像卡（点开换头像）+ 设置入口 + 版本号。
 │   │                              #   语言和主题都不在这一页——它们都在设置页，这里只留一行入口（重复入口已删）
 │   └── profile/settings_page.dart # /settings：普通 push 路由（不在 tab 的 branch 里），带返回。语言与主题都在这一页改。三行：
@@ -181,7 +183,7 @@ test/utils/labels_test.dart        # 失败文案在 zh/en 下各取哪句
 1. **`/user/profile` 是这轮为移动端补的自助接口**（后端 `ProfileController`，`@SaCheckLogin`）。`/user/**` 的其余端点整类要 admin 角色，App 不用；身份一律取自会话，不接受 id 入参。
 2. **token 明文落盘是你拍的**：`shared_preferences`，重启自动带 token 进首页。换加密存储只改账号态这一处（`storage/token_storage.dart`）；设备偏好在 `storage/settings_storage.dart`，主题与语言两个键，不加密、也不随退出登录清掉。
 3. **401 会清会话并被请回登录页**：`http.dart` 的 `onUnauthorized` 清 token 与用户，`app.dart` 那条 `ref.listen(sessionProvider)` 看到"从已登录变成没登录"就 `router.go(/login)`——手动退出走的是同一条。这一条以前写的是"只清会话、没有全局 redirect"，那条已经不作数了。
-4. **Tokens 统计没有对应后端接口**：全仓未定义用量/计费口径（PRD §1.3 把计费列二期）。页面是占位，别先建 `api/` 文件猜路径。
+4. **Tokens 统计接口已落地**：后端 `GET /usage/tokens?range=today|7d|all`（`UsageController`，门控测试钉了范围边界/空列口径/隔离），端上 `lib/api/usage_api.dart` 已接；计费仍列二期（PRD §1.3），这轮只出"用量"一种口径。
 5. **CloudPC 只列实例**：手机不做桌面操控（旁观、接管、noVNC/RFB、WSS 全部移出范围，不建 `ws` 一类目录）。
 6. **`/library`、`/event`、`/task` 这组接口后端还没有**：对应的 `api/` 与 `models/` 文件等接口落地再建，`/role`、`/init` 是后台能力不进 App。
 7. **一行备注**：PRD §1.3/§7.1 仍写"MVP 只做响应式 H5+PWA、Web Push"，工程是 Flutter；桌面旁观/接管也已缩范围。这几处要不要我改 PRD，你说一声。

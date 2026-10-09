@@ -212,8 +212,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final delay = Duration(milliseconds: delayMs);
     return child
         .animate()
-        .fadeIn(delay: delay, duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOut)
+        .fadeIn(
+          delay: delay,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOut,
+        )
         .slideY(
           begin: 0.06,
           delay: delay,
@@ -365,7 +368,9 @@ class _Hero extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                (user.nickname?.isEmpty ?? true) ? user.username : user.nickname!,
+                (user.nickname?.isEmpty ?? true)
+                    ? user.username
+                    : user.nickname!,
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontSize: 20,
                   fontWeight: FontWeight.w600,
@@ -427,7 +432,11 @@ class _CameraBadge extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: colors.surface, width: 2),
       ),
-      child: Icon(Icons.photo_camera_outlined, size: 14, color: colors.onPrimary),
+      child: Icon(
+        Icons.photo_camera_outlined,
+        size: 14,
+        color: colors.onPrimary,
+      ),
     );
   }
 }

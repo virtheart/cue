@@ -163,7 +163,7 @@ class _StatsBody extends StatelessWidget {
       // 一份零记录（没有量、没有调用、没有 Agent 行）：摆一屏 0 不如直接说"还没有消耗记录"。
       children = stats.total == 0 && stats.calls == 0 && stats.agents.isEmpty
           ? [_ListStatus(message: l10n.tokensEmpty, hint: l10n.tokensEmptyHint)]
-          : _cards(context, l10n, stats);
+          : _cards(l10n, stats);
     } else if (state.hasError) {
       children = [
         _ListStatus(
@@ -200,11 +200,7 @@ class _StatsBody extends StatelessWidget {
 
   /// 总量卡 + 两张小卡 + 按 Agent 拆分的行（行在一张卡里，行间走 theme 那条细线）。
   /// 比例条的分母都是"本轮最大值"，最大的那个 Agent 自然满格。
-  List<Widget> _cards(
-    BuildContext context,
-    AppLocalizations l10n,
-    UsageStats stats,
-  ) {
+  List<Widget> _cards(AppLocalizations l10n, UsageStats stats) {
     final maxTotal = stats.agents.fold(
       0,
       (max, agent) => agent.total > max ? agent.total : max,
@@ -217,19 +213,19 @@ class _StatsBody extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-          Expanded(
-            child: _MiniCard(
-              label: l10n.tokensCalls,
-              value: formatTokens(stats.calls),
+            Expanded(
+              child: _MiniCard(
+                label: l10n.tokensCalls,
+                value: formatTokens(stats.calls),
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _MiniCard(
-              label: l10n.tokensCached,
-              value: formatTokens(stats.cached),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _MiniCard(
+                label: l10n.tokensCached,
+                value: formatTokens(stats.cached),
+              ),
             ),
-          ),
           ],
         ),
       ),
@@ -405,7 +401,10 @@ class _AgentRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    agent.name ?? '',
+                    // 后端补齐不到名字（Agent 删了/查无此行）时回退破折号，不画一片空白。
+                    (agent.name == null || agent.name!.isEmpty)
+                        ? '—'
+                        : agent.name!,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
@@ -493,7 +492,12 @@ class _Card extends StatelessWidget {
 /// 失败态给 [retryLabel] + [onRetry]：多一行可点的"重试"；空态给 [hint]：
 /// 一句小字解释"怎么才会有记录"，不是可点件。
 class _ListStatus extends StatelessWidget {
-  const _ListStatus({required this.message, this.hint, this.retryLabel, this.onRetry});
+  const _ListStatus({
+    required this.message,
+    this.hint,
+    this.retryLabel,
+    this.onRetry,
+  });
 
   final String message;
   final String? hint;
@@ -532,7 +536,10 @@ class _ListStatus extends StatelessWidget {
                 // 规则 5「触控目标不小于 44×44」：这行"重试"原来只有一行字高（约 28），
                 // 把可点区域撑到 44×44，文字仍在原位居中，行不重排。
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
                   child: Center(
                     child: Text(
                       retryLabel!,
