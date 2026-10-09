@@ -48,6 +48,7 @@ Conversation _c1({int unread = 2, DateTime? at}) => Conversation(
   unread: unread,
   agentName: '行前助理',
   agentAvatar: 'assets/images/agent_1.png',
+  agentAvatarKey: 'images/agent_1.png',
   lastDigest: '旧摘要',
   lastType: 'TEXT',
   lastMessageAt: at ?? _t0900,
@@ -60,6 +61,7 @@ Conversation _c2({int unread = 0}) => Conversation(
   unread: unread,
   agentName: 'Researcher',
   agentAvatar: 'assets/images/agent_2.png',
+  agentAvatarKey: 'images/agent_2.png',
   lastDigest: '另一条的摘要',
   lastType: 'TEXT',
   lastMessageAt: _t1000,
@@ -194,6 +196,9 @@ void main() {
     // 没动的字段原样活着
     expect(patched.agentName, '行前助理');
     expect(patched.agentAvatar, 'assets/images/agent_1.png');
+    // 头像是成对的两份数据：patch 出来的那份只抄 URL 不抄 key，
+    // 这一行重新画出来就是一次新下载（签名串每次响应都在变）。
+    expect(patched.agentAvatarKey, 'images/agent_1.png');
     // 乐观更新：一个请求都没发
     expect(api.listAllCalls, 1);
   });

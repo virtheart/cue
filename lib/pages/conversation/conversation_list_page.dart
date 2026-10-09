@@ -229,7 +229,12 @@ class _ConversationRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           children: [
-            AppAvatar(url: conversation.agentAvatar, size: 52, square: true),
+            AppAvatar(
+              url: conversation.agentAvatar,
+              cacheKey: conversation.agentAvatarKey,
+              size: 52,
+              square: true,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

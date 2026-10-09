@@ -29,26 +29,39 @@ final class TextPayload extends MessagePayload {
 }
 
 /// 图文：一个资源地址加一段配文。
+///
+/// [url] 是后端出口现签的直链（每次响应都不一样，只用来显示）；[key] 是 content 里存的那份
+/// 对象 key，稳定，交给 `AppImage` 当磁盘缓存的键——只拿 URL 当键的话每条图片消息每次都重下。
 final class MediaPayload extends MessagePayload {
   const MediaPayload({
     required this.kind,
     required this.url,
+    required this.key,
     required this.caption,
   });
 
   final MessageType kind;
   final String url;
+
+  /// 对象 key（`users/1/202610/abc.png`）；老消息 content 里没有就是空串。
+  final String key;
+
   final String caption;
 }
 
 final class FilePayload extends MessagePayload {
   const FilePayload({
     required this.url,
+    required this.key,
     required this.name,
     required this.size,
   });
 
   final String url;
+
+  /// 同 [MediaPayload.key]：库里存的是这个，[url] 是出口现签的。
+  final String key;
+
   final String name;
   final int? size;
 }
@@ -146,11 +159,14 @@ class Message {
     return switch (type) {
       MessageType.image => MediaPayload(
         kind: type,
+        // 库里 IMAGE 的 content 只存 key，url 是后端出口现签补进来的：显示用 url、缓存用 key。
         url: object['url'] as String? ?? '',
+        key: object['key'] as String? ?? '',
         caption: object['text'] as String? ?? '',
       ),
       MessageType.file => FilePayload(
         url: object['url'] as String? ?? '',
+        key: object['key'] as String? ?? '',
         name: object['name'] as String? ?? '',
         size: (object['size'] as num?)?.toInt(),
       ),

@@ -34,7 +34,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginHidePassword => '隐藏密码';
 
   @override
-  String get loginHeroEyebrow => 'CUE · 智能体工作空间';
+  String get loginHeroEyebrow => '智能体工作空间';
 
   @override
   String get loginHeroSubtitle => '你的 Agent 团队，随时为你接力。';

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -39,6 +41,7 @@ import 'package:palink/storage/settings_storage.dart';
 import 'package:palink/utils/avatar_source.dart';
 import 'package:palink/widgets/agent_avatars.dart';
 import 'package:palink/widgets/app_avatar.dart';
+import 'package:palink/widgets/app_image.dart';
 import 'package:palink/widgets/message_bubble.dart';
 
 /// 列表接口替身：页面与 provider 都走真实链路，只把 `GET /agent/page` 那一跳换掉。
@@ -126,6 +129,9 @@ class _FakeUserApi implements UserApi {
       username: _user.username,
       nickname: _user.nickname,
       avatar: 'https://oss.example.com/cue/$avatarKey',
+      // 真实 UserVO 是两个字段一起回的：avatar 是这次现签的地址，avatarKey 才是稳定的那个。
+      // 替身只回 avatar，换完头像那一条聊天页就会拿着新地址配旧 key 画图。
+      avatarKey: avatarKey,
       // 换头像只换 avatar，其余字段原样带过去——真实 UserVO 返回的是整份资料，
       // 替身少抄一个字段，界面用例就会把它读成 null，差别只在替身这边。
       email: _user.email,
@@ -158,6 +164,7 @@ class _FakeConversationApi implements ConversationApi {
       unread: 1,
       agentName: '换号后的会话',
       agentAvatar: 'assets/images/agent_1.png',
+      agentAvatarKey: 'system/avatars/agent-1.png',
       lastDigest: '这条不是上个账号的',
       lastType: 'TEXT',
     ),
@@ -174,6 +181,7 @@ class _FakeConversationApi implements ConversationApi {
     unread: 0,
     agentName: 'Planner',
     agentAvatar: 'assets/agents/agent-planner.png',
+    agentAvatarKey: 'system/avatars/planner.png',
   );
 
   /// 已读上报过的会话与游标。后端用 `unread = lastSeq - 游标` 算未读，替身照这条规矩改口，
@@ -208,7 +216,7 @@ class _FakeConversationApi implements ConversationApi {
       'senderType': 'USER',
       'senderId': 19,
       'type': 'IMAGE',
-      'content': '{"url":"assets/agents/agent-planner.png","text":"看这张"}',
+      'content': '{"url":"assets/agents/agent-planner.png","key":"users/19/202610/shot.png","text":"看这张"}',
       'status': 'FINAL',
       'createTime': '2026-10-05T09:42:00.000',
     }),
@@ -242,6 +250,7 @@ class _FakeConversationApi implements ConversationApi {
       unread: _fallback.unread,
       agentName: _fallback.agentName,
       agentAvatar: _fallback.agentAvatar,
+      agentAvatarKey: _fallback.agentAvatarKey,
     );
   }
 
@@ -336,9 +345,9 @@ class _FakeUploadHttp extends Http {
     paths.add(path);
     filenames.add(filename);
     byteLengths.add(bytes.length);
+    // FileVO 没有 url 了：桶是私有的，上传响应给不出能长期用的地址，只回 key。
     return decode(const {
       'key': 'users/19/202610/uuid.png',
-      'url': 'https://oss.example.com/cue/users/19/202610/uuid.png',
       'size': 2892,
       'width': 1024,
       'height': 768,
@@ -420,6 +429,7 @@ class _SequencedHttp extends Http {
       'id': 19,
       'username': 'tester',
       'avatar': 'https://oss.example.com/cue/users/19/202610/old.png',
+      'avatarKey': 'users/19/202610/old.png',
     });
   }
 
@@ -431,9 +441,9 @@ class _SequencedHttp extends Http {
     required T Function(dynamic data) decode,
   }) async {
     calls.add('POST $path');
+    // 上传只回 key：私有桶给不出可长期使用的 url，FileVO 里也没有这个字段了。
     return decode(const {
       'key': 'users/19/202610/uuid.png',
-      'url': 'https://oss.example.com/cue/users/19/202610/uuid.png',
       'size': 2892,
       'width': 1024,
       'height': 768,
@@ -453,6 +463,7 @@ class _SequencedHttp extends Http {
       'id': 19,
       'username': 'tester',
       'avatar': 'https://oss.example.com/cue/users/19/202610/uuid.png',
+      'avatarKey': 'users/19/202610/uuid.png',
     });
   }
 }
@@ -552,18 +563,22 @@ class _FakeProfileHttp extends Http {
       'id': 19,
       'username': 'tester',
       'avatar': 'https://oss.example.com/cue/users/19/202610/n.png',
+      'avatarKey': 'users/19/202610/n.png',
     });
   }
 }
 
-/// 一条会话记录的后端 JSON。字段名与 `ConversationVO` 一致，头像是已经展好的直链。
+/// 一条会话记录的后端 JSON。字段名与 `ConversationVO` 一致：头像是本次现签的直链，
+/// `agentAvatarKey` 是同一张图的对象 key。
 Map<String, dynamic> _conversationRecord(String id) => {
   'id': id,
   'agentId': 16,
   'lastSeq': 3,
   'unread': 1,
   'agentName': 'Planner',
-  'agentAvatar': 'http://rustfs.local/avatar/agent-16.png',
+  'agentAvatar':
+      'http://rustfs.local/avatar/agent-16.png?X-Amz-Signature=deadbeef',
+  'agentAvatarKey': 'system/avatars/agent-16.png',
   'lastDigest': '[图片]',
   'lastType': 'IMAGE',
   'lastMessageAt': '2026-10-05T09:41:00.000',
@@ -574,10 +589,17 @@ Map<String, dynamic> _conversationPage(
   required int total,
 }) => {'records': records, 'total': total};
 
-Agent _agent(int id, String name, String prompt, List<String> avatars) => Agent(
+Agent _agent(
+  int id,
+  String name,
+  String prompt,
+  List<String> avatars,
+  List<String> avatarKeys,
+) => Agent(
   id: id,
   name: name,
   avatars: avatars,
+  avatarKeys: avatarKeys,
   status: 'CREATED',
   systemPrompt: prompt,
   updateTime: DateTime(2026, 10, 5, 9, 41),
@@ -585,21 +607,81 @@ Agent _agent(int id, String name, String prompt, List<String> avatars) => Agent(
 
 /// 通讯录 Agent tab 的假数据。顺序与头像路径沿用原来的那份：第 7 行仍是群组（4 个头像），
 /// 头像取第一个，那条 52×52 的占位断言才量得到同一行。
+/// `avatarKeys` 与头像一一对齐——后端就是这两个字段成对给的，替身不许只回一半。
 final List<Agent> fakeAgents = [
-  _agent(1, 'Planner', '已排好本周三趟行程', ['assets/agents/agent-planner.png']),
-  _agent(2, 'Researcher', '找到 3 篇相关资料', ['assets/agents/agent-researcher.png']),
-  _agent(3, 'Coder', '构建通过，等你确认', ['assets/agents/agent-coder.png']),
-  _agent(4, 'Designer', '更新了首页视觉稿', ['assets/agents/agent-designer.png']),
-  _agent(5, 'Data', '导出了上月的用量报表', ['assets/agents/agent-data.png']),
-  _agent(6, 'Security', '发现 2 处待处理告警', ['assets/agents/agent-security.png']),
-  _agent(7, '东京之行', '行程、预算、资料都在同步', [
-    'assets/agents/agent-planner.png',
-    'assets/agents/agent-researcher.png',
-    'assets/agents/agent-creative.png',
-    'assets/agents/agent-support.png',
-  ]),
-  _agent(8, 'Creative', '生成了 5 条文案备选', ['assets/agents/agent-creative.png']),
-  _agent(9, 'Support', '已回复 4 条工单', ['assets/agents/agent-support.png']),
+  _agent(
+    1,
+    'Planner',
+    '已排好本周三趟行程',
+    ['assets/agents/agent-planner.png'],
+    ['system/avatars/planner.png'],
+  ),
+  _agent(
+    2,
+    'Researcher',
+    '找到 3 篇相关资料',
+    ['assets/agents/agent-researcher.png'],
+    ['system/avatars/researcher.png'],
+  ),
+  _agent(
+    3,
+    'Coder',
+    '构建通过，等你确认',
+    ['assets/agents/agent-coder.png'],
+    ['system/avatars/coder.png'],
+  ),
+  _agent(
+    4,
+    'Designer',
+    '更新了首页视觉稿',
+    ['assets/agents/agent-designer.png'],
+    ['system/avatars/designer.png'],
+  ),
+  _agent(
+    5,
+    'Data',
+    '导出了上月的用量报表',
+    ['assets/agents/agent-data.png'],
+    ['system/avatars/data.png'],
+  ),
+  _agent(
+    6,
+    'Security',
+    '发现 2 处待处理告警',
+    ['assets/agents/agent-security.png'],
+    ['system/avatars/security.png'],
+  ),
+  _agent(
+    7,
+    '东京之行',
+    '行程、预算、资料都在同步',
+    [
+      'assets/agents/agent-planner.png',
+      'assets/agents/agent-researcher.png',
+      'assets/agents/agent-creative.png',
+      'assets/agents/agent-support.png',
+    ],
+    [
+      'system/avatars/planner.png',
+      'system/avatars/researcher.png',
+      'system/avatars/creative.png',
+      'system/avatars/support.png',
+    ],
+  ),
+  _agent(
+    8,
+    'Creative',
+    '生成了 5 条文案备选',
+    ['assets/agents/agent-creative.png'],
+    ['system/avatars/creative.png'],
+  ),
+  _agent(
+    9,
+    'Support',
+    '已回复 4 条工单',
+    ['assets/agents/agent-support.png'],
+    ['system/avatars/support.png'],
+  ),
 ];
 
 /// 首页会话列表的假数据：一条有未读、一条是图片类型（没有 lastDigest，摘要词由界面查）。
@@ -612,6 +694,7 @@ const List<Conversation> fakeConversations = [
     unread: 2,
     agentName: '行前助理',
     agentAvatar: 'assets/images/agent_1.png',
+    agentAvatarKey: 'system/avatars/agent-1.png',
     lastDigest: '我下周三从上海去东京',
     lastType: 'TEXT',
   ),
@@ -622,6 +705,7 @@ const List<Conversation> fakeConversations = [
     unread: 0,
     agentName: 'Researcher',
     agentAvatar: 'assets/images/agent_2.png',
+    agentAvatarKey: 'system/avatars/agent-2.png',
     lastType: 'IMAGE',
   ),
 ];
@@ -728,6 +812,13 @@ Finder _insideAvatar(Finder matching) =>
 final Finder _listSpinner = find.descendant(
   of: find.byType(ListView),
   matching: find.byType(CircularProgressIndicator),
+);
+
+/// 旧品牌名 `CUE`：只认独立单词，前后不许再粘字母（`cue_message` 这类表名是有意保留的，
+/// 也不在文案里；这条是给"用户看得见的那一层"设的界，见 docs/brand-palink.md）。
+final RegExp _staleBrand = RegExp(
+  r'(?<![A-Za-z])cue(?![A-Za-z])',
+  caseSensitive: false,
 );
 
 void main() {
@@ -952,6 +1043,47 @@ void main() {
         expect(tester.takeException(), isNull, reason: reason);
       }
     }
+  });
+
+  // 品牌契约（工作区根 `docs/brand-palink.md`「名称与标识」）：用户看得见的文案只叫 PA联界，
+  // `cue` 只准留在表名/桶名/目录名那一层（同文档「仍然叫 cue 的东西（有意保留）」）。
+  // 2026-10-09 真机 release 包里登录页还印着 `CUE · 智能体工作空间` 和 `CUE / 01`——
+  // 改名漏的就是这一层。下面两格一格管 arb（文案的唯一来源），一格管页面（防写死的字绕过 arb）。
+  test('两份 arb 的文案值里不再出现独立单词 cue', () {
+    for (final path in ['lib/l10n/app_zh.arb', 'lib/l10n/app_en.arb']) {
+      final entries =
+          jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+      for (final key in entries.keys.where((name) => !name.startsWith('@'))) {
+        final value = entries[key];
+        if (value is! String) continue;
+        expect(
+          _staleBrand.hasMatch(value),
+          isFalse,
+          reason: '$path 的 $key 还带旧品牌名：$value',
+        );
+      }
+    }
+  });
+
+  testWidgets('登录页画出来的每一句文字都不带旧品牌名', (tester) async {
+    await tester.pumpWidget(
+      wrap(createAppRouter(initialLocation: RoutePath.login)),
+    );
+    await tester.pumpAndSettle();
+
+    final shown = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(LoginPage),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((text) => text.data ?? '')
+        .toList();
+    // 空清单会让这条断言白过：先确认这一页真的画了字。
+    expect(shown.length, greaterThan(5), reason: '登录页没画出预期的文字');
+    final stale = shown.where(_staleBrand.hasMatch).toList();
+    expect(stale, isEmpty, reason: '登录页还在画旧品牌名：$stale');
   });
 
   // 首页那一格原来是智能体列表，Task 7 换成会话列表：这里量的是会话行本身。
@@ -1322,6 +1454,7 @@ void main() {
             id: 19,
             username: 'tester',
             avatar: 'https://oss.example.com/cue/users/19/me.png',
+            avatarKey: 'users/19/me.png',
           ),
         );
 
@@ -1350,6 +1483,9 @@ void main() {
       tester.widget<AppAvatar>(myAvatar).url,
       'https://oss.example.com/cue/users/19/me.png',
     );
+    // 自己这侧的 key 也是从会话里那份资料取的：只把 avatar 一路传下去的话，
+    // 聊天页里我的头像每次都按新签名重下一遍。
+    expect(tester.widget<AppAvatar>(myAvatar).cacheKey, 'users/19/me.png');
     // 尺寸与对方那侧一致：两侧不对称会一眼看出来
     expect(tester.getSize(myAvatar), const Size(28, 28));
   });
@@ -1362,6 +1498,7 @@ void main() {
         id: 19,
         username: 'tester',
         avatar: 'https://oss.example.com/cue/users/19/me.png',
+        avatarKey: 'users/19/me.png',
       ),
     );
     await tester.pumpWidget(
@@ -1467,6 +1604,12 @@ void main() {
             'assets/agents/agent-creative.png',
             'assets/agents/agent-support.png',
           ],
+          avatarKeys: [
+            'agents/planner.png',
+            'agents/researcher.png',
+            'agents/creative.png',
+            'agents/support.png',
+          ],
           size: 28,
         ),
       ),
@@ -1479,6 +1622,21 @@ void main() {
       matching: find.byType(Image),
     );
     expect(faces, findsNWidgets(3));
+    // key 与头像同序：叠放只露前 3 个，两个列表错开一位这里就红——群组接口真接上时
+    // 后端给的是一对列表，谁都可能把它们各排各的。
+    expect(
+      [
+        for (final element
+            in find
+                .descendant(
+                  of: find.byType(AgentAvatars),
+                  matching: find.byType(AppAvatar),
+                )
+                .evaluate())
+          (element.widget as AppAvatar).cacheKey,
+      ],
+      ['agents/planner.png', 'agents/researcher.png', 'agents/creative.png'],
+    );
     final edges = [
       for (var i = 0; i < faces.evaluate().length; i++)
         tester.getRect(faces.at(i)),
@@ -1491,6 +1649,7 @@ void main() {
       _avatarHost(
         const AgentAvatars(
           avatars: ['assets/agents/agent-planner.png'],
+          avatarKeys: ['agents/planner.png'],
           size: 28,
         ),
       ),
@@ -1512,6 +1671,12 @@ void main() {
             'assets/agents/agent-researcher.png',
             'assets/agents/agent-creative.png',
             'assets/agents/agent-support.png',
+          ],
+          avatarKeys: [
+            'agents/planner.png',
+            'agents/researcher.png',
+            'agents/creative.png',
+            'agents/support.png',
           ],
           size: 52,
           square: true,
@@ -1573,7 +1738,12 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final uploadHttp = _FakeUploadHttp();
     final userApi = _FakeUserApi(
-      const User(id: 19, username: 'tester', avatar: 'https://old/a.png'),
+      const User(
+        id: 19,
+        username: 'tester',
+        avatar: 'https://old/a.png',
+        avatarKey: 'users/19/old.png',
+      ),
     );
     await tester.pumpWidget(
       wrap(
@@ -1598,6 +1768,11 @@ void main() {
     expect(
       tester.widget<AppAvatar>(find.byType(AppAvatar).first).url,
       'https://oss.example.com/cue/users/19/202610/uuid.png',
+    );
+    // 界面上那张贴着的头像也得带上 key：只换 URL 的话下一次重画就是又一次下载。
+    expect(
+      tester.widget<AppAvatar>(find.byType(AppAvatar).first).cacheKey,
+      'users/19/202610/uuid.png',
     );
   });
 
@@ -2054,7 +2229,10 @@ void main() {
         .surfaceContainerHighest;
 
     for (final String? url in [null, '']) {
-      await tester.pumpWidget(_avatarHost(AppAvatar(url: url, size: 44)));
+      // 没头像就是两个字段一起空：后端 avatar 给空时 avatarKey 也没有内容可言。
+      await tester.pumpWidget(
+        _avatarHost(AppAvatar(url: url, cacheKey: null, size: 44)),
+      );
       await tester.pumpAndSettle();
 
       // 后端对老数据（NULL/''）就是回 null，这是"没头像"而不是"图坏了"；
@@ -2074,7 +2252,11 @@ void main() {
   testWidgets('AppAvatar 包内资源能加载出来并按显示边长铺满', (tester) async {
     await tester.pumpWidget(
       _avatarHost(
-        const AppAvatar(url: 'assets/agents/agent-planner.png', size: 52),
+        const AppAvatar(
+          url: 'assets/agents/agent-planner.png',
+          cacheKey: 'agents/planner.png',
+          size: 52,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -2091,7 +2273,11 @@ void main() {
     // 取不到只是一张没头像的头像，不该把整行连页面一起抛掉。
     await tester.pumpWidget(
       _avatarHost(
-        const AppAvatar(url: 'assets/images/not_in_bundle.png', size: 44),
+        const AppAvatar(
+          url: 'assets/images/not_in_bundle.png',
+          cacheKey: 'images/not_in_bundle.png',
+          size: 44,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -2109,6 +2295,7 @@ void main() {
     Widget host({bool square = false}) => _avatarHost(
       AppAvatar(
         url: 'assets/agents/agent-planner.png',
+        cacheKey: 'agents/planner.png',
         size: 52,
         square: square,
       ),
@@ -2136,6 +2323,7 @@ void main() {
       _avatarHost(
         const AppAvatar(
           url: 'http://legacy.example.com/avatar/9.png',
+          cacheKey: null,
           size: 44,
         ),
       ),
@@ -2146,6 +2334,8 @@ void main() {
     expect(cached, findsOneWidget);
     final widget = tester.widget<CachedNetworkImage>(cached);
     expect(widget.imageUrl, 'http://legacy.example.com/avatar/9.png');
+    // 没有 key 就留 null，别传空串：空串会让所有图共用一个键，比按 URL 存还糟。
+    expect(widget.cacheKey, isNull);
     // 头像原图是压缩后的方图，但解码宽度仍要收在显示边长 × 像素比上，否则长列表滚动会吃内存。
     // 磁盘缓存解决"重复下载"，这一条解决的是"解码占内存"，两件事都要做。
     expect(widget.memCacheWidth, (44 * tester.view.devicePixelRatio).round());
@@ -2157,6 +2347,62 @@ void main() {
     expect(tester.getSize(block), const Size(44, 44));
   });
 
+  // 桶是私有的，avatar 是带时效的签名直链，每次响应都换一串；flutter_cache_manager 的落盘键
+  // 就是这个串。这一条钉两件事：① 键里用的是对象 key 而不是 URL（传错了界面照常显示、一行报错
+  // 都没有，只是每次冷启动把每个头像重下一遍）；② 键里要带上链接上的处理档——同一个对象 key
+  // 会被取成两档（头像 216、聊天图 1280），只按 key 存的话全屏看图会读出列表存的那张小图。
+  testWidgets('AppAvatar 缓存键=对象 key+处理档，换签名不变、换档要变', (tester) async {
+    const fop = 'imageView2%2F2%2Fw%2F216%2Fformat%2Fwebp';
+    Widget host(String signedUrl) => _avatarHost(
+      AppAvatar(url: signedUrl, cacheKey: 'system/avatars/coder.png', size: 44),
+    );
+
+    await tester.pumpWidget(
+      host('https://oss.example.com/system/avatars/coder.png?$fop&e=1790000000&token=AK:sigAAA'),
+    );
+    await tester.pumpAndSettle();
+    final first = tester.widget<CachedNetworkImage>(
+      _insideAvatar(find.byType(CachedNetworkImage)),
+    );
+    expect(first.imageUrl, contains('token=AK:sigAAA'));
+    expect(first.cacheKey, 'system/avatars/coder.png|$fop');
+
+    // 换一次响应=换一把签名，键必须原样不动。
+    await tester.pumpWidget(
+      host('https://oss.example.com/system/avatars/coder.png?$fop&e=1790009999&token=AK:sigBBB'),
+    );
+    await tester.pumpAndSettle();
+    final second = tester.widget<CachedNetworkImage>(
+      _insideAvatar(find.byType(CachedNetworkImage)),
+    );
+    expect(second.imageUrl, contains('token=AK:sigBBB'));
+    expect(second.cacheKey, first.cacheKey);
+
+    // 换了尺寸档就是另一张图：键必须跟着变，否则 1280 的原图会命中 216 的旧缓存。
+    const bigger = 'imageView2%2F2%2Fw%2F1280%2Fformat%2Fwebp';
+    await tester.pumpWidget(
+      host('https://oss.example.com/system/avatars/coder.png?$bigger&e=1790009999&token=AK:sigBBB'),
+    );
+    await tester.pumpAndSettle();
+    final third = tester.widget<CachedNetworkImage>(
+      _insideAvatar(find.byType(CachedNetworkImage)),
+    );
+    expect(third.cacheKey, 'system/avatars/coder.png|$bigger');
+  });
+
+  testWidgets('文档类链接没有处理档时缓存键就只有对象 key', (tester) async {
+    await tester.pumpWidget(
+      _avatarHost(
+        AppAvatar(url: 'https://oss.example.com/users/1/a.pdf?e=1790000000&token=AK:sig', cacheKey: 'users/1/a.pdf', size: 44),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final image = tester.widget<CachedNetworkImage>(
+      _insideAvatar(find.byType(CachedNetworkImage)),
+    );
+    expect(image.cacheKey, 'users/1/a.pdf');
+  });
+
   testWidgets('会话行、通讯录行与消息气泡的头像都由 AppAvatar 渲染', (tester) async {
     await tester.pumpWidget(wrap(createAppRouter()));
     await tester.pumpAndSettle();
@@ -2165,6 +2411,14 @@ void main() {
     final inChatRows = find.byType(AppAvatar);
     expect(inChatRows, findsNWidgets(2));
     expect(tester.getSize(inChatRows.first), const Size(52, 52));
+    // 每一行都成对拿到 key：页面只把 avatar 递下去的话，这两格每次重取列表都是一张新图。
+    expect(
+      [
+        tester.widget<AppAvatar>(inChatRows.first).cacheKey,
+        tester.widget<AppAvatar>(inChatRows.last).cacheKey,
+      ],
+      ['system/avatars/agent-1.png', 'system/avatars/agent-2.png'],
+    );
 
     await tester.pumpWidget(
       wrap(createAppRouter(initialLocation: RoutePath.contacts)),
@@ -2174,6 +2428,10 @@ void main() {
     // 默认画布只建得出前六行（ListView 懒建），所以这里量"每行一个"，不数总数。
     expect(find.byType(AppAvatar), findsAtLeastNWidgets(6));
     expect(tester.getSize(find.byType(AppAvatar).last), const Size(52, 52));
+    expect(
+      tester.widget<AppAvatar>(find.byType(AppAvatar).first).cacheKey,
+      'system/avatars/planner.png',
+    );
 
     await tester.tap(find.text('Planner'));
     await tester.pumpAndSettle();
@@ -2186,6 +2444,26 @@ void main() {
     );
     expect(inBubble, findsNWidgets(3));
     expect(tester.getSize(inBubble.first), const Size(28, 28));
+    // 对方那侧的头像取会话里那两个字段：只把 avatar 递下去的话，每次重画都是又一次下载。
+    expect(
+      tester.widget<AppAvatar>(inBubble.first).cacheKey,
+      'system/avatars/planner.png',
+    );
+
+    // 图片消息那条气泡：缓存键是 content 里的 key，url 只是后端出口现签的那一把。
+    final media = tester
+        .widgetList<AppImage>(
+          find.descendant(
+            of: find.ancestor(
+              of: find.text('看这张'),
+              matching: find.byType(MessageBubble),
+            ),
+            matching: find.byType(AppImage),
+          ),
+        )
+        .firstWhere((image) => image.cacheKey != null);
+    expect(media.url, 'assets/agents/agent-planner.png');
+    expect(media.cacheKey, 'users/19/202610/shot.png');
   });
 
   // —— 会话列表数据面：Task 7 的首页 tab 就吃这两个东西 ——
@@ -2203,11 +2481,12 @@ void main() {
     expect(http.paths, ['/conversation/page']);
     // 一页取满 = 后端 PageLimit.MAX_SIZE，翻页是接口形状，不该漏到界面上
     expect(http.queries.single, {'current': 1, 'size': 100});
-    // 头像是后端展好的直链，客户端不自己拼地址
+    // 头像是后端现签的直链，客户端不自己拼地址；key 是同一张图的另一半，缓存只认它。
     expect(
       conversations.first.agentAvatar,
-      'http://rustfs.local/avatar/agent-16.png',
+      'http://rustfs.local/avatar/agent-16.png?X-Amz-Signature=deadbeef',
     );
+    expect(conversations.first.agentAvatarKey, 'system/avatars/agent-16.png');
     expect(conversations.first.lastMessageAt, DateTime(2026, 10, 5, 9, 41));
   });
 
@@ -2257,8 +2536,7 @@ void main() {
     expect(http.filenames, ['shot.png']);
     expect(http.byteLengths, [3]);
     expect(vo.key, 'users/19/202610/uuid.png');
-    expect(vo.width, 1024);
-    expect(vo.height, 768);
+    // 没有宽高：图片原样落桶，尺寸由取图时按档现出，服务端不再解码上报
     expect(vo.size, 2892);
   });
 

@@ -25,6 +25,7 @@ class BannerItem {
     required this.conversationId,
     required this.agentId,
     required this.avatarUrl,
+    required this.avatarKey,
     required this.title,
     required this.digest,
   });
@@ -33,7 +34,14 @@ class BannerItem {
 
   /// 会话对应的 Agent：点横幅后用它 `push('/chat', extra: agentId)`。
   final int agentId;
+
+  /// 签名直链，会随每一次 REST 响应改变；横幅比会话列表多活一手（会话重取后这一份还挂在
+  /// provider 上），所以 [avatarKey] 必须一起带上，否则这条头像每次弹出来都是一张新图。
   final String? avatarUrl;
+
+  /// 与 [avatarUrl] 同一张图的对象 key：磁盘缓存的键。
+  final String? avatarKey;
+
   final String title;
   final String digest;
 }
@@ -196,6 +204,7 @@ class RealtimeBridge {
           conversationId: conversation.id,
           agentId: conversation.agentId,
           avatarUrl: conversation.agentAvatar,
+          avatarKey: conversation.agentAvatarKey,
           title: conversation.agentName ?? '',
           digest: event.digest,
         );

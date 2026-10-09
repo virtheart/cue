@@ -59,12 +59,12 @@ lib/
 │   └── agent_api.dart             #   GET  /agent/page：一页取满 100（= 后端 PageLimit.MAX_SIZE），按 total 续翻，
 │                                  #     对上层只暴露"本人整份列表"。翻页是接口形状，不是让界面去处理的交互
 ├── models/                        # 响应模型，字段名与后端 VO/实体一致；请求体不建 DTO 文件，由 api 方法参数直接拼 body
-│   ├── user.dart                  #   只建模界面要显示的字段（id/username/nickname/avatar/email/phone/lastLoginTime）
+│   ├── user.dart                  #   只建模界面要显示的字段（id/username/nickname/avatar+avatarKey/email/phone/lastLoginTime）
 │   ├── login_vo.dart              #   LoginVO{token, user}
-│   ├── file_vo.dart               #   FileVO{key,url,size,width,height,contentType}：url 只用于当场回显
-│   ├── conversation.dart          #   会话行：id/agentId/lastSeq/unread/agentName/agentAvatar/lastDigest/lastType/lastMessageAt
+│   ├── file_vo.dart               #   FileVO{key,size,width,height,contentType}：没有 url——桶私有，上传只回 key
+│   ├── conversation.dart          #   会话行：id/agentId/lastSeq/unread/agentName/agentAvatar+agentAvatarKey/lastDigest/lastType/lastMessageAt
 │   ├── message.dart               #   消息：按 type 分 TEXT/IMAGE/FILE/ORDER，渲染由类型驱动
-│   └── agent.dart                 #   GET /agent/page 的 records：id/name/avatar→avatars/systemPrompt/status/create+updateTime，
+│   └── agent.dart                 #   GET /agent/page 的 records：id/name/avatar+avatarKey→avatars/avatarKeys/systemPrompt/status/create+updateTime，
 │                                  #     isGroup = 头像多于一个，lastActiveAt 给列表右侧的相对时间
 ├── providers/
 │   ├── app_providers.dart         #   httpProvider、authApiProvider、userApiProvider、agentApiProvider、
@@ -131,16 +131,17 @@ lib/
 │                                  #   前两行改的是设备偏好（选了立刻写盘，重启读回，默认深色）；
 │                                  #   退出只清会话，跳转不在这里做——`app.dart` 那条 sessionProvider 监听把人带回 /login
 ├── widgets/                       # 跨页面复用件：两个头像件（取图一个、多头像叠放一个）+ 消息气泡
-│   ├── app_avatar.dart            #   AppAvatar(url, size, square)：全站唯一的取图入口。
+│   ├── app_avatar.dart            #   AppAvatar(url, cacheKey, size, square)：全站唯一的取图入口（取图本身在 app_image.dart）。
 │                                  #     url 为空 = "没头像" → 直接给主题色块，不发那一次必败的请求；
-│                                  #     http 开头走 Image.network（cacheWidth 按显示边长解码，取不到回落色块），
+│                                  #     http 开头走 CachedNetworkImage（磁盘缓存 + memCacheWidth 按显示边长解码，取不到回落色块），
 │                                  #     否则 Image.asset（包内 key 取不到也回落同一块色块，不在解码处抛异常）
+│                                  #   cacheKey = 后端成对给的对象 key：直链每次响应都带新签名，缓存键丢了它整盘缓存就静默失效
 │                                  #   square:true 圆角 12（列表行），否则圆形
-│   ├── agent_avatars.dart         #   AgentAvatars(avatars, size, square)：1 个平铺（就是一个 AppAvatar）；
+│   ├── agent_avatars.dart         #   AgentAvatars(avatars, avatarKeys, size, square)：1 个平铺（就是一个 AppAvatar）；
 │   │                              #     多个叠放，最多露 3 个。取图与占位都在 AppAvatar，这里只管排布
 │   │                              #   两种模式盒子宽度都 = 真实簇宽，否则父级居中后视觉上会偏右
 │   │                              #   群组接口还没落地：单个头像一律直接用 AppAvatar，不必经这个件
-│   ├── message_bubble.dart        #   MessageBubble(message, avatar)：会话页那条消息，按 `MessagePayload` 的具体类型
+│   ├── message_bubble.dart        #   MessageBubble(message, avatar, avatarKey)：会话页那条消息，按 `MessagePayload` 的具体类型
 │                                  #     switch 分派渲染（TEXT/IMAGE/FILE/ORDER）；哪一侧对齐看 `message.fromMe`
 │   └── new_message_banner.dart    #   全局新消息横幅：叠在 MaterialApp.router.builder 里，点进对应 chat、4 秒自动收、上滑可消
 └── utils/

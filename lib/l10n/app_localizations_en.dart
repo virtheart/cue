@@ -34,7 +34,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginHidePassword => 'Hide password';
 
   @override
-  String get loginHeroEyebrow => 'CUE · AGENT WORKSPACE';
+  String get loginHeroEyebrow => 'AGENT WORKSPACE';
 
   @override
   String get loginHeroSubtitle => 'Your agents are ready when you are.';

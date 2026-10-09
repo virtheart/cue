@@ -149,7 +149,7 @@ abstract class AppLocalizations {
   /// No description provided for @loginHeroEyebrow.
   ///
   /// In zh, this message translates to:
-  /// **'CUE · 智能体工作空间'**
+  /// **'智能体工作空间'**
   String get loginHeroEyebrow;
 
   /// No description provided for @loginHeroSubtitle.

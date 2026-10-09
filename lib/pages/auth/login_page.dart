@@ -355,7 +355,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             ),
                           ),
                           Text(
-                            'CUE / 01',
+                            '01',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                               fontWeight: FontWeight.w600,

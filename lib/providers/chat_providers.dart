@@ -75,6 +75,9 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
           : current.unread + 1,
       agentName: current.agentName,
       agentAvatar: current.agentAvatar,
+      // 头像是带时效的签名直链：这一份是从旧条目抄过来的，key 不一起抄的话
+      // 乐观 patch 之后缓存键就跟着 URL 走，列表每次重取都当新图。
+      agentAvatarKey: current.agentAvatarKey,
       lastDigest: event.digest,
       lastType: event.type,
       lastMessageAt: DateTime.fromMillisecondsSinceEpoch(event.lastMessageAt),

@@ -345,7 +345,11 @@ class _Hero extends StatelessWidget {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    AppAvatar(url: user.avatar, size: 96),
+                    AppAvatar(
+                      url: user.avatar,
+                      cacheKey: user.avatarKey,
+                      size: 96,
+                    ),
                     if (uploading)
                       Semantics(
                         // 转环自己不出声：这一句让读屏知道现在是在传，不是卡住了。

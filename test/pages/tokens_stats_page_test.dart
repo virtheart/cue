@@ -67,6 +67,7 @@ UsageStats _statsFor(UsageRange range) => switch (range) {
         agentId: 16,
         name: 'Planner',
         avatar: 'assets/agents/agent-planner.png',
+        avatarKey: 'agents/agent-planner.png',
         total: 800000,
         input: 200000,
         output: 500000,
@@ -76,6 +77,7 @@ UsageStats _statsFor(UsageRange range) => switch (range) {
         agentId: 15,
         name: 'Researcher',
         avatar: 'assets/agents/agent-researcher.png',
+        avatarKey: 'agents/agent-researcher.png',
         total: 400000,
         input: 100000,
         output: 300000,
@@ -127,6 +129,7 @@ class _RecordingHttp extends Http {
           'agentId': 16,
           'name': 'Planner',
           'avatar': 'assets/agents/agent-planner.png',
+          'avatarKey': 'agents/agent-planner.png',
           'total': 800000,
           'input': 200000,
           'output': 500000,
@@ -392,6 +395,7 @@ void main() {
           'agentId': 16,
           'name': 'Planner',
           'avatar': 'assets/agents/agent-planner.png',
+          'avatarKey': 'agents/agent-planner.png',
           'total': 800000,
           'input': 200000,
           'output': 500000,
@@ -404,6 +408,8 @@ void main() {
     expect(stats.cached, 12345);
     expect(stats.agents.single.agentId, 16);
     expect(stats.agents.single.name, 'Planner');
+    // 头像是成对的两个字段：解不出来那一半，这一行的头像就只能每次重下。
+    expect(stats.agents.single.avatarKey, 'agents/agent-planner.png');
 
     final bare = UsageStats.fromJson(const {});
     expect(bare.total, 0);

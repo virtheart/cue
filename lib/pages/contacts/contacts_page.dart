@@ -360,6 +360,9 @@ class _AgentRow extends StatelessWidget {
                 // 群组那套叠放等接口落地再说（见 models/agent.dart 的 avatars 备注）。
                 AppAvatar(
                   url: agent.avatars.isEmpty ? null : agent.avatars.first,
+                  cacheKey: agent.avatarKeys.isEmpty
+                      ? null
+                      : agent.avatarKeys.first,
                   size: _avatarSize,
                   square: true,
                 ),

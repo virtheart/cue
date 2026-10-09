@@ -140,6 +140,7 @@ final Conversation _c1 = Conversation(
   unread: 0,
   agentName: '行前助理',
   agentAvatar: 'assets/images/agent_1.png',
+  agentAvatarKey: 'images/agent_1.png',
   lastDigest: '旧摘要',
   lastType: 'TEXT',
   lastMessageAt: DateTime(2026, 10, 9, 9),
@@ -152,6 +153,7 @@ final Conversation _c2 = Conversation(
   unread: 0,
   agentName: 'Researcher',
   agentAvatar: 'assets/images/agent_2.png',
+  agentAvatarKey: 'images/agent_2.png',
   lastDigest: '另一条的摘要',
   lastType: 'TEXT',
   lastMessageAt: DateTime(2026, 10, 9, 8),
@@ -401,6 +403,8 @@ void main() {
     expect(banner.agentId, 15);
     expect(banner.title, 'Researcher');
     expect(banner.avatarUrl, 'assets/images/agent_2.png');
+    // 桥从会话列表解析横幅，带走的是一对：只带 URL 的话这条头像每次弹出来都重下一遍。
+    expect(banner.avatarKey, 'images/agent_2.png');
     expect(banner.digest, '来自 c2 的新消息');
 
     final list = container.read(conversationListProvider).value!;

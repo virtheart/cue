@@ -11,13 +11,21 @@ import 'app_image.dart';
 /// 气泡本体只负责"两侧对齐 + 头像 + 时间"，具体内容交给 [_messageBody]：
 /// 这样图文、文件、订单卡各自是一块独立的小部件，谁改样式都不会牵连别人。
 class MessageBubble extends StatelessWidget {
-  const MessageBubble({super.key, required this.message, this.avatar});
+  const MessageBubble({
+    super.key,
+    required this.message,
+    required this.avatarKey,
+    this.avatar,
+  });
 
   final Message message;
 
   /// 发的那一侧的头像：对方是会话里的 Agent，自己是会话里我的那份资料。
   /// 两侧共用这一个槽位——`textDirection` 会把它翻到右边，不需要各写一套。
   final String? avatar;
+
+  /// 与 [avatar] 成对的对象 key：签名直链每次都变，缓存只认这个（见 `AppImage`）。
+  final String? avatarKey;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +38,7 @@ class MessageBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         textDirection: mine ? TextDirection.rtl : TextDirection.ltr,
         children: [
-          AppAvatar(url: avatar, size: 28),
+          AppAvatar(url: avatar, cacheKey: avatarKey, size: 28),
           const SizedBox(width: 8),
           Flexible(
             child: Column(
@@ -85,13 +93,16 @@ Widget _messageBody(BuildContext context, Message message) =>
     };
 
 /// 按地址取图：网络图走 [AppImage]（磁盘缓存 + 按显示边长解码），取不到回落成一块底色。
+/// [cacheKey] 是这条消息 content 里的那个对象 key——直链每次响应都不同，只有它能认出同一张图。
 Widget _image(
   String url,
+  String? cacheKey,
   double width,
   double height,
   Color Function(BuildContext) onError,
 ) => AppImage(
   url: url,
+  cacheKey: cacheKey,
   width: width,
   height: height,
   errorBuilder: (context) =>
@@ -142,6 +153,7 @@ class _MediaBody extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           child: _image(
             payload.url,
+            payload.key,
             240,
             160,
             (context) => Theme.of(context).colorScheme.surfaceContainerHighest,

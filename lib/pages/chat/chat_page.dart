@@ -92,7 +92,11 @@ class _ChatHeader extends StatelessWidget {
                 : Column(
                     children: [
                       // 一行会话就是和一个 Agent 的一对一，单个头像直接交 AppAvatar。
-                      AppAvatar(url: opened.agentAvatar, size: 28),
+                      AppAvatar(
+                        url: opened.agentAvatar,
+                        cacheKey: opened.agentAvatarKey,
+                        size: 28,
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         opened.agentName ?? '',
@@ -243,6 +247,10 @@ class _MessagesState extends ConsumerState<_Messages> {
     // 自己那一侧的头像就取会话里那份资料：换头像后 replaceUser 就地改了它，
     // 不必为每条气泡再开一条取图路径；select 让别的会话字段变化时不重画消息流。
     final myAvatar = ref.watch(sessionProvider.select((s) => s.user?.avatar));
+    // 地址与 key 一起取：只有地址的话这条缓存键会跟着签名直链每次变，头像每次都重下。
+    final myAvatarKey = ref.watch(
+      sessionProvider.select((s) => s.user?.avatarKey),
+    );
     final messages = <Message>[..._older, ...recent];
     if (messages.isNotEmpty) {
       _lastSeenSeq = messages.last.seq;
@@ -275,12 +283,15 @@ class _MessagesState extends ConsumerState<_Messages> {
                   itemCount: messages.length,
                   itemBuilder: (context, index) {
                     final message = messages[messages.length - 1 - index];
+                    // 两侧都画头像：对方取会话里的 agent 头像，自己取会话里我的那份。
+                    // 地址与缓存键成对走同一个 select，两侧不许一个带 key 一个不带。
+                    final mine = message.fromMe;
                     return MessageBubble(
                       message: message,
-                      // 两侧都画头像：对方取会话里的 agent 头像，自己取会话里我的那份。
-                      avatar: message.fromMe
-                          ? myAvatar
-                          : widget.conversation.agentAvatar,
+                      avatar: mine ? myAvatar : widget.conversation.agentAvatar,
+                      avatarKey: mine
+                          ? myAvatarKey
+                          : widget.conversation.agentAvatarKey,
                     );
                   },
                 ),

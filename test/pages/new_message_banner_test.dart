@@ -63,6 +63,7 @@ class _FakeConversationApi implements ConversationApi {
     unread: 0,
     agentName: '行前助理',
     agentAvatar: 'assets/agents/agent-planner.png',
+    agentAvatarKey: 'agents/agent-planner.png',
   );
   static const c2 = Conversation(
     id: 'c2',
@@ -71,6 +72,7 @@ class _FakeConversationApi implements ConversationApi {
     unread: 0,
     agentName: 'Researcher',
     agentAvatar: 'assets/agents/agent-researcher.png',
+    agentAvatarKey: 'agents/agent-researcher.png',
   );
 
   @override
@@ -101,6 +103,7 @@ BannerItem _banner({
   conversationId: conversationId,
   agentId: agentId,
   avatarUrl: 'assets/agents/agent-planner.png',
+  avatarKey: 'agents/agent-planner.png',
   title: title,
   digest: digest,
 );
@@ -154,6 +157,12 @@ void main() {
     expect(
       tester.widget<AppAvatar>(avatar).url,
       'assets/agents/agent-planner.png',
+    );
+    // 横幅比会话列表多活一手（重取列表后这一条还在屏上），key 必须一起带过来，
+    // 只带地址的话它每次弹出来都是一张新图。
+    expect(
+      tester.widget<AppAvatar>(avatar).cacheKey,
+      'agents/agent-planner.png',
     );
     expect(tester.widget<AppAvatar>(avatar).square, isTrue);
     expect(tester.getSize(avatar), const Size(44, 44));

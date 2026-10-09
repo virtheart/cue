@@ -1,30 +1,24 @@
 /// 一次上传的结果，字段与后端 `FileVO` 一致。
 ///
-/// `key` 是要存进业务字段的东西，`url` 只用于当场回显——库里存 key 不存 URL。
+/// 这里**没有 url**：桶是私有的，上传响应给不出一个能长期用的地址，留着只会诱使有人把
+/// URL 写进业务字段（那正是以前的脏数据来源）。要显示就再走一次业务接口，由它现签。
+///
+/// 也**没有 width/height**：图片原样落桶、尺寸在取的时候按档现出，服务端不再解码，
+/// 所以给不出也不该给——原来那两个字段是压缩那一路顺手读回来的。
 class FileVO {
   const FileVO({
     required this.key,
-    required this.url,
     required this.size,
-    required this.width,
-    required this.height,
     required this.contentType,
   });
 
   factory FileVO.fromJson(Map<String, dynamic> json) => FileVO(
     key: json['key'] as String? ?? '',
-    url: json['url'] as String? ?? '',
     size: (json['size'] as num?)?.toInt() ?? 0,
-    // 非图片（gif/webp/文档）后端不解码，这里给 0：0 表示"没报"，不是"零尺寸"。
-    width: (json['width'] as num?)?.toInt() ?? 0,
-    height: (json['height'] as num?)?.toInt() ?? 0,
     contentType: json['contentType'] as String? ?? '',
   );
 
   final String key;
-  final String url;
   final int size;
-  final int width;
-  final int height;
   final String contentType;
 }

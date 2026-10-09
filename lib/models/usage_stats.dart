@@ -48,6 +48,7 @@ class UsageAgentStat {
     required this.agentId,
     this.name,
     this.avatar,
+    this.avatarKey,
     required this.total,
     required this.input,
     required this.output,
@@ -58,6 +59,7 @@ class UsageAgentStat {
     agentId: (json['agentId'] as num?)?.toInt() ?? 0,
     name: json['name'] as String?,
     avatar: json['avatar'] as String?,
+    avatarKey: json['avatarKey'] as String?,
     total: (json['total'] as num?)?.toInt() ?? 0,
     input: (json['input'] as num?)?.toInt() ?? 0,
     output: (json['output'] as num?)?.toInt() ?? 0,
@@ -66,7 +68,12 @@ class UsageAgentStat {
 
   final int agentId;
   final String? name;
+
+  /// 带时效的签名直链，与 [avatarKey] 成对——只画不缓存时也得把 key 一起传下去。
   final String? avatar;
+
+  /// 头像的对象 key：磁盘缓存的键（见 `AppImage`）。
+  final String? avatarKey;
   final int total;
   final int input;
   final int output;

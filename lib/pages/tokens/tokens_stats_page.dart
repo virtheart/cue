@@ -394,7 +394,12 @@ class _AgentRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            AppAvatar(url: agent.avatar, size: 44, square: true),
+            AppAvatar(
+              url: agent.avatar,
+              cacheKey: agent.avatarKey,
+              size: 44,
+              square: true,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

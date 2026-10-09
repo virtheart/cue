@@ -143,7 +143,12 @@ class _NewMessageBannerState extends ConsumerState<NewMessageBanner> {
       shape: const LiquidRoundedSuperellipse(borderRadius: 20),
       child: Row(
         children: [
-          AppAvatar(url: item.avatarUrl, size: 44, square: true),
+          AppAvatar(
+            url: item.avatarUrl,
+            cacheKey: item.avatarKey,
+            size: 44,
+            square: true,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

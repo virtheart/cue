@@ -8,6 +8,7 @@ class Agent {
     required this.id,
     required this.name,
     required this.avatars,
+    required this.avatarKeys,
     required this.status,
     this.systemPrompt,
     this.createTime,
@@ -16,11 +17,15 @@ class Agent {
 
   factory Agent.fromJson(Map<String, dynamic> json) {
     final avatar = json['avatar'] as String?;
+    final hasAvatar = avatar != null && avatar.isNotEmpty;
     return Agent(
       id: (json['id'] as num).toInt(),
       name: json['name'] as String? ?? '',
       // 单智能体只有一个头像；群组接口上线后这里换成成员头像集合。
-      avatars: avatar == null || avatar.isEmpty ? const [] : [avatar],
+      avatars: hasAvatar ? [avatar] : const [],
+      // 与 avatars 同长同序：后端只在有头像时才有 key，没给就补一个空串占位，
+      // 不然两个列表会错位——下标 i 必须始终指着同一个头像。
+      avatarKeys: hasAvatar ? [json['avatarKey'] as String? ?? ''] : const [],
       systemPrompt: json['systemPrompt'] as String?,
       status: json['status'] as String? ?? 'CREATED',
       createTime: _time(json['createTime']),
@@ -31,8 +36,11 @@ class Agent {
   final int id;
   final String name;
 
-  /// 头像资源（后端给的是 RustFS 公网直链）。一个 = 单个智能体；多个 = 群组会话。
+  /// 头像资源（后端给的是带时效的签名直链，每次响应都不同）。一个 = 单个智能体；多个 = 群组会话。
   final List<String> avatars;
+
+  /// 与 [avatars] 一一对齐的对象 key：画图时当磁盘缓存的键（见 `AppImage`），空串 = 后端没给。
+  final List<String> avatarKeys;
 
   final String status;
 

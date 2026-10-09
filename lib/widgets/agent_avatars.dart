@@ -13,11 +13,16 @@ class AgentAvatars extends StatelessWidget {
   const AgentAvatars({
     super.key,
     required this.avatars,
+    required this.avatarKeys,
     this.size = 52,
     this.square = false,
   });
 
   final List<String> avatars;
+
+  /// 与 [avatars] 一一对齐的对象 key，当磁盘缓存的键用（见 `AppImage`）。
+  /// 短于 `avatars`、或某一项为空，都只表示"那一个没有 key"，不改变排布。
+  final List<String> avatarKeys;
 
   /// 单个头像的边长（非 square 模式下指最外圈那个）。
   final double size;
@@ -28,11 +33,20 @@ class AgentAvatars extends StatelessWidget {
 
   static const _maxStacked = 3;
 
+  /// 第 [index] 个头像的对象 key；没给到就是 null（那一张不落盘缓存，照旧下载）。
+  String? _keyAt(int index) =>
+      index < avatarKeys.length ? avatarKeys[index] : null;
+
   @override
   Widget build(BuildContext context) {
     if (avatars.isEmpty) return SizedBox(width: size, height: size);
     if (avatars.length == 1) {
-      return AppAvatar(url: avatars.first, size: size, square: square);
+      return AppAvatar(
+        url: avatars.first,
+        cacheKey: _keyAt(0),
+        size: size,
+        square: square,
+      );
     }
 
     final shown = avatars.take(_maxStacked).toList();
@@ -54,7 +68,12 @@ class AgentAvatars extends StatelessWidget {
             Positioned(
               left: step * i,
               top: square ? (size - diameter) / 2 : 0,
-              child: AppAvatar(url: shown[i], size: diameter, square: square),
+              child: AppAvatar(
+                url: shown[i],
+                cacheKey: _keyAt(i),
+                size: diameter,
+                square: square,
+              ),
             ),
         ],
       ),
