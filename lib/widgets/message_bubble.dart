@@ -17,6 +17,7 @@ class MessageBubble extends StatelessWidget {
     required this.message,
     required this.avatarKey,
     this.avatar,
+    this.senderName,
   });
 
   final Message message;
@@ -28,6 +29,17 @@ class MessageBubble extends StatelessWidget {
   /// 与 [avatar] 成对的对象 key：签名直链每次都变，缓存只认这个（见 `AppImage`）。
   final String? avatarKey;
 
+  /// 气泡上方那行发送者名称。取法与 [avatar] 同一条：对方是会话里的 Agent 名，
+  /// 自己是会话里我的那份资料（显示名规则在 `utils/labels.dart`）。
+  final String? senderName;
+
+  static const double _avatarSize = 28;
+  static const double _avatarGap = 8;
+
+  /// 一个头像列占掉的宽。两侧各让出这么多：对面那条不画头像也要留位，
+  /// 否则长文本、宽表格、正文里嵌的图会一路顶到屏幕边，两侧看着不对称。
+  static const double _avatarColumn = _avatarSize + _avatarGap;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -36,19 +48,31 @@ class MessageBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        // 顶对齐：头像与名称落在同一行（底对齐会让头像沉到气泡底下，两者对不上）。
+        crossAxisAlignment: CrossAxisAlignment.start,
         textDirection: mine ? TextDirection.rtl : TextDirection.ltr,
         children: [
-          AppAvatar(url: avatar, cacheKey: avatarKey, size: 28),
-          const SizedBox(width: 8),
-          Flexible(
+          AppAvatar(url: avatar, cacheKey: avatarKey, size: _avatarSize),
+          const SizedBox(width: _avatarGap),
+          Expanded(
             child: Column(
               crossAxisAlignment: mine
                   ? CrossAxisAlignment.end
                   : CrossAxisAlignment.start,
               children: [
+                if (senderName != null && senderName!.isNotEmpty) ...[
+                  Text(
+                    senderName!,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
+                // 内容列 = 整行宽剪掉两侧头像列，默认撑满：Agent 的正文是文档，
+                // 一行该占满能占的宽，而不是按字数缩成一坨。
                 Container(
-                  constraints: const BoxConstraints(maxWidth: 420),
+                  width: double.infinity,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 8,
@@ -74,6 +98,7 @@ class MessageBubble extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: _avatarColumn),
         ],
       ),
     );
@@ -132,7 +157,30 @@ class _TextBody extends StatelessWidget {
     final body = streaming ? '$text ▍' : text;
     if (markdown) {
       // 字号必须显式交给它：不传 style 就落回渲染器自己的默认档，气泡会一眼看出偏小。
-      return GptMarkdown(body, style: theme.textTheme.bodyLarge);
+      return GptMarkdown(
+        body,
+        style: theme.textTheme.bodyLarge,
+        // 正文里嵌的图不许用渲染器自己的取图：交回 [AppImage]。宽取内容列的净宽（正文自己
+        // 写了宽就用那个数），高交给原图比例，解码宽度因此能收在显示边长上。Agent 写进正文
+        // 的是外链或签名直链，没有对象 key 可配对，缓存就退回按整条 URL 存（口径见 `AppImage`）。
+        imageBuilder: (context, url, width, height) => LayoutBuilder(
+          builder: (context, constraints) {
+            final imageWidth = width ?? constraints.maxWidth;
+            return AppImage(
+              url: url,
+              cacheKey: null,
+              width: imageWidth,
+              height: height,
+              fit: BoxFit.contain,
+              errorBuilder: (context) => Container(
+                width: imageWidth,
+                height: 120,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              ),
+            );
+          },
+        ),
+      );
     }
     return Text(body, style: theme.textTheme.bodyLarge);
   }

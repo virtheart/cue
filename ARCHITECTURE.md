@@ -32,6 +32,8 @@ lib/
 │   ├── env.dart                   # 读项目根 `.env`（打进包内资源）：API_BASE_URL、5s 超时（PRD §7.6）、个推三个客户端标识
 │   │                              #   main.dart 里 runApp 前 await Env.load()；缺 key 直接抛错，不静默用默认值
 │   └── theme.dart                 # PA联界 色彩 token（亮/暗两档）→ ThemeData；契约见 `docs/brand-palink.md`
+│                                  #   Markdown 的标题字号阶梯也在这（extensions 挂 `GptMarkdownThemeData`）：渲染器吃主题的
+│                                  #   headline*（32/28/24）那是网页尺度，气泡里收到 20/18/17/16，h4 以下只靠字重分层
 ├── routes.dart                    # RoutePath 常量表 + createAppRouter(initialLocation)
 ├── network/
 │   └── http.dart                  # dio 的唯一落点：Dio 单例（baseUrl、超时）、拦截器注入 Authorization（无 Bearer）、
@@ -121,7 +123,8 @@ lib/
 │   │                              #     shape: LiquidRoundedRectangle(28), minHeight 56)；发送走 ConversationApi.send，
 │   │                              #     成功后 invalidate chatMessagesProvider 并重取（不自己往列表里插），再等 Agent 的回话
 │   │                              #   中间对话区就是 chatMessagesProvider 那一页消息：ListView.builder(reverse) 配
-│   │                              #     MessageBubble 按类型渲染，空态一句 chatEmpty，顶部"加载更早的消息"向后翻页
+│   │                              #     MessageBubble 按类型渲染；两侧各取一份头像与名称（对方取 open 回来的会话字段，
+│   │                              #     自己取会话里那份资料），空态一句 chatEmpty，顶部"加载更早的消息"向后翻页
 │   ├── tokens/tokens_stats_page.dart  # tab3 Tokens 统计：GET /usage/tokens?range=today|7d|all 取聚合，
 │   │                              #   范围胶囊切换 + 总量卡（输入/输出比例条）+ 调用/缓存小卡 + 按 Agent 拆分行
 │   │                              #   （点一行进该 Agent 的会话，extra 带 agentId）；数字口径只有 formatTokens 一份
@@ -131,7 +134,12 @@ lib/
 │                                  #   主题 SegmentedButton<ThemeMode> 三段、语言 SegmentedButton<Locale> 两段、退出登录描边红字。
 │                                  #   前两行改的是设备偏好（选了立刻写盘，重启读回，默认深色）；
 │                                  #   退出只清会话，跳转不在这里做——`app.dart` 那条 sessionProvider 监听把人带回 /login
-├── widgets/                       # 跨页面复用件：两个头像件（取图一个、多头像叠放一个）+ 消息气泡
+├── widgets/                       # 跨页面复用件：取图一件 + 两个头像件（单个、多头像叠放）+ 消息气泡 + 全局横幅
+│   ├── app_image.dart             #   AppImage(url, cacheKey, width, height, fit, errorBuilder)：全站唯一的"按地址取图"。
+│                                  #     http 开头走 CachedNetworkImage（磁盘缓存 + 按显示边长解码），其余按包内资源读；
+│                                  #     取不到一律交回 errorBuilder——占位长什么样不归它管
+│                                  #   height 可空：Markdown 正文里嵌的图只有宽是确定的，高按原图比例走
+│                                  #   memCacheWidth 只在宽是有限数时给：宽="占满父级"（infinity）时硬转 int 会当场崩
 │   ├── app_avatar.dart            #   AppAvatar(url, cacheKey, size, square)：全站唯一的取图入口（取图本身在 app_image.dart）。
 │                                  #     url 为空 = "没头像" → 直接给主题色块，不发那一次必败的请求；
 │                                  #     http 开头走 CachedNetworkImage（磁盘缓存 + memCacheWidth 按显示边长解码，取不到回落色块），
@@ -142,16 +150,19 @@ lib/
 │   │                              #     多个叠放，最多露 3 个。取图与占位都在 AppAvatar，这里只管排布
 │   │                              #   两种模式盒子宽度都 = 真实簇宽，否则父级居中后视觉上会偏右
 │   │                              #   群组接口还没落地：单个头像一律直接用 AppAvatar，不必经这个件
-│   ├── message_bubble.dart        #   MessageBubble(message, avatar, avatarKey)：会话页那条消息，按 `MessagePayload` 的具体类型
-│                                  #     switch 分派渲染（TEXT/IMAGE/FILE/ORDER）；哪一侧对齐看 `message.fromMe`
+│   ├── message_bubble.dart        #   MessageBubble(message, avatar, avatarKey, senderName)：会话页那条消息，按 `MessagePayload`
+│                                  #     的具体类型 switch 分派渲染（TEXT/IMAGE/FILE/ORDER）；哪一侧对齐看 `message.fromMe`
+│                                  #   版式：一行占整宽，左右各剪掉一个头像列（28+8，两侧对称——对面不画头像也留位），中间内容列
+│                                  #     默认撑满；头像与名称同一行（顶对齐），内容列排在它们下面
 │                                  #   文本正文按发送方分流：非 USER 侧（Agent/系统）是 Markdown 文档，走 `gpt_markdown` 排（含 STREAMING
 │                                  #     的半截文档），用户手打的那侧仍是纯 Text——`style` 必须显式传 bodyLarge，不传会落回包自己的字号
+│                                  #   正文里嵌的图交回 AppImage（宽=内容列净宽、高按原图比例），不用渲染器自己的取图
 │   └── new_message_banner.dart    #   全局新消息横幅：叠在 MaterialApp.router.builder 里，点进对应 chat、4 秒自动收、上滑可消
 └── utils/
     ├── avatar_source.dart         # image_picker 的那道缝：`AvatarSource`（fromCamera / fromGallery）+ 默认实现，
     │                              #   界面只认 `PickedImage{bytes,filename}`；测试注一个假的就能不碰相册
     ├── format.dart                # 时间显示（后端 LocalDateTime → "年-月-日 时:分"）
-    └── labels.dart                # describeFailure(Failure, l10n)：把 FailureKind 翻成当前语言的句子
+    └── labels.dart                # describeFailure(Failure, l10n)：把 FailureKind 翻成当前语言的句子；displayName(User)：显示名（昵称空回用户名），我的页与消息气泡共用这一句
 test/app_test.dart                 # 冒烟：无 token 落登录页 / 首页会话列表（摘要·角标·图片占位）/ 两个列表页的失败·空·转圈三态 /
 │                                  #   通讯录双 tab 与好友空态 / 四个 tab 点哪格进哪页 / 加号→菜单→75% 抽屉 /
 │                                  #   进会话页与返回 / 读完回首页角标掉下去 / 我的页在玻璃 tab 里渲染可点件（Material 祖先回归）/
@@ -159,7 +170,9 @@ test/app_test.dart                 # 冒烟：无 token 落登录页 / 首页会
 │                                  #   偏好落盘与读回（主题三档 + 语言，全新安装默认深色）/ 设置页两档主题两种语言 /
 │                                  #   登录页两档主题两种语言（取色全部来自主题）/
 │                                  #   AppAvatar 与 AgentAvatars 的取图与排布
-│                                  #   消息气泡的文本分流：Agent 侧进 gpt_markdown（长文档不溢出、半截代码块不漏反引号、光标跟着正文走），用户侧纯文本
+│                                  #   消息气泡的文本分流：Agent 侧进 gpt_markdown（长文档不溢出、半截代码块不漏反引号、标题字号不许回跑
+│                                  #   网页尺度、光标跟着正文走），用户侧纯文本
+│                                  #   消息气泡的版式：一行剪掉两侧头像列、内容列撑满、气泡上方带发送者名称、正文里嵌的图走 AppImage 限宽
 test/utils/labels_test.dart        # 失败文案在 zh/en 下各取哪句
 ```
 

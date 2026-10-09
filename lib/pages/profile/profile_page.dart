@@ -372,9 +372,7 @@ class _Hero extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                (user.nickname?.isEmpty ?? true)
-                    ? user.username
-                    : user.nickname!,
+                displayName(user),
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontSize: 20,
                   fontWeight: FontWeight.w600,

@@ -50,7 +50,7 @@ dependencies:
   cached_network_image: ^4.0.4
   # 实时通道（`lib/realtime/`）；生产代码里只有 realtime_service.dart import 它。
   web_socket_channel: ^3.0.0
-  # Agent 消息正文的 Markdown 渲染；生产代码里只有 message_bubble.dart import 它。
+  # Agent 消息正文的 Markdown 渲染：渲染点只有 message_bubble.dart，字号阶梯在 config/theme.dart。
   gpt_markdown: ^1.3.4
   # 新消息提示音（`lib/sound/`）；Android 侧走它的 SoundPool 低延迟通道。
   audioplayers: ^6.8.1

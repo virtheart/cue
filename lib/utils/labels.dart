@@ -1,5 +1,10 @@
 import '../l10n/app_localizations.dart';
+import '../models/user.dart';
 import '../network/http.dart';
+
+/// 一个人的显示名：昵称没填（后端可能给空串）就回用户名。我的页与消息气泡两侧都取这一句。
+String displayName(User user) =>
+    (user.nickname?.isEmpty ?? true) ? user.username : user.nickname!;
 
 /// 把一次请求失败渲染成当前语言的一句话。
 ///

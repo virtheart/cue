@@ -32,7 +32,7 @@ class AppImage extends StatelessWidget {
     required this.url,
     required this.cacheKey,
     required this.width,
-    required this.height,
+    this.height,
     required this.errorBuilder,
     this.fit = BoxFit.cover,
     this.placeholderBuilder,
@@ -45,7 +45,9 @@ class AppImage extends StatelessWidget {
   final String? cacheKey;
 
   final double width;
-  final double height;
+
+  /// 高不给就按原图比例走（Markdown 正文里嵌的图只有宽是确定的）。
+  final double? height;
   final BoxFit fit;
 
   /// 拿不到图时的回落（网络失败、404、地址是包内资源但包里已经没有）。
@@ -74,7 +76,8 @@ class AppImage extends StatelessWidget {
       width: width,
       height: height,
       fit: fit,
-      memCacheWidth: (width * dpr).round(),
+      // 宽是无限（"占满父级"）时不限制解码：那个数还不是显示边长，硬转 int 会当场崩。
+      memCacheWidth: width.isFinite ? (width * dpr).round() : null,
       placeholder: placeholderBuilder == null
           ? null
           : (context, _) => placeholderBuilder!(context),
@@ -93,11 +96,14 @@ class AppImage extends StatelessWidget {
     if (cacheKey == null || cacheKey.isEmpty) {
       return null;
     }
-    final process = Uri.parse(url)
-        .query
+    final process = Uri.parse(url).query
         .split('&')
-        .where((part) =>
-            part.isNotEmpty && !part.startsWith('e=') && !part.startsWith('token='))
+        .where(
+          (part) =>
+              part.isNotEmpty &&
+              !part.startsWith('e=') &&
+              !part.startsWith('token='),
+        )
         .join('&');
     return process.isEmpty ? cacheKey : '$cacheKey|$process';
   }

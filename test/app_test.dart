@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -824,9 +825,38 @@ Message _textMessage({
   'createTime': '2026-10-05T09:41:00.000',
 });
 
+/// 某一行的字号，从渲染出来的 span 树上取：`Text` 在建 RichText 之前就把主题样式解到了
+/// span 上，所以这里量到的就是真画到屏幕上的数，不必猜渲染器内部用的是哪种部件。
+double _fontSizeOf(WidgetTester tester, String label) {
+  for (final paragraph
+      in tester.allRenderObjects.whereType<RenderParagraph>()) {
+    final size = _spanFontSize(paragraph.text, label);
+    if (size != null) {
+      return size;
+    }
+  }
+  throw StateError('界面上没有含有「$label」的那一行');
+}
+
+double? _spanFontSize(InlineSpan span, String label) {
+  if (span is! TextSpan) {
+    return null;
+  }
+  if (span.text?.contains(label) ?? false) {
+    return span.style?.fontSize;
+  }
+  for (final child in span.children ?? const <InlineSpan>[]) {
+    final size = _spanFontSize(child, label);
+    if (size != null) {
+      return size;
+    }
+  }
+  return null;
+}
+
 /// 组件级气泡宿主：真主题 + 真 l10n（气泡那行相对时间走 gen-l10n 的键），
 /// 外面套可滚容器是因为会话里那列本来就滚得动——不把"文档比一屏高"当成溢出。
-Widget _bubbleHost(List<Message> messages) => MaterialApp(
+Widget _bubbleHost(List<Message> messages, {String? senderName}) => MaterialApp(
   theme: buildAppTheme(),
   locale: const Locale('zh'),
   localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -837,7 +867,11 @@ Widget _bubbleHost(List<Message> messages) => MaterialApp(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final message in messages)
-            MessageBubble(message: message, avatarKey: null),
+            MessageBubble(
+              message: message,
+              avatarKey: null,
+              senderName: senderName,
+            ),
         ],
       ),
     ),
@@ -1453,7 +1487,15 @@ void main() {
     // 顶部：返回 + 会话对象的名字 + 更多；底部：输入框。
     expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
     expect(find.byIcon(Icons.more_horiz), findsOneWidget);
-    expect(find.text('Planner'), findsOneWidget);
+    // 名字三处：顶部那一行 + 对方两条气泡各带一行（谁说的写在每条上，不靠上下文猜）。
+    expect(find.text('Planner'), findsNWidgets(3));
+    expect(
+      find.ancestor(
+        of: find.text('Planner'),
+        matching: find.byType(MessageBubble),
+      ),
+      findsNWidgets(2),
+    );
     expect(find.text('消息'), findsOneWidget);
 
     // switch 分派：文本气泡、图文的配文、订单卡的标题与合计都各在自己那块渲染里
@@ -1525,6 +1567,11 @@ void main() {
     expect(tester.widget<AppAvatar>(myAvatar).cacheKey, 'users/19/me.png');
     // 尺寸与对方那侧一致：两侧不对称会一眼看出来
     expect(tester.getSize(myAvatar), const Size(28, 28));
+    // 自己这侧也带一行名字：昵称没填就回用户名（规则与我的页同一处，见 utils/labels.dart）。
+    expect(
+      find.descendant(of: mine, matching: find.text('tester')),
+      findsOneWidget,
+    );
   });
 
   // 冷启动只把 token 读回来，会话里没有"我是谁"。不补齐这一份，聊天页自己那侧的头像
@@ -1577,7 +1624,8 @@ void main() {
     await tester.tap(find.text('行前助理'));
     await tester.pumpAndSettle();
     // 会话由 agentId(16) open 出来，正是列表里那条 c1：读到 seq 3。
-    expect(find.text('行前助理'), findsOneWidget);
+    // 名字三处 = 顶部那一行 + 对方两条气泡各一行。
+    expect(find.text('行前助理'), findsNWidgets(3));
     expect(api.readCursor, 3);
 
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
@@ -1721,6 +1769,104 @@ final total = items.fold(0, (a, b) => a + b);
     expect(find.textContaining('▍', findRichText: true), findsOneWidget);
     // 代码块没闭合也不该把三个反引号原样摆到界面上。
     expect(find.textContaining('```'), findsNothing);
+  });
+
+  // 渲染器不自带标题字号，它吃主题里的 headlineLarge/Medium/Small（32 / 28 / 24）——
+  // 那是网页文档的尺度，摆在手机上的一句话气泡里就是两张大标题压住一行正文。
+  // 阶梯钉在 config/theme.dart 的一处常量上，这里钉住它不许回跑到网页尺度。
+  testWidgets('Markdown 标题收在正文上下四档内，不沿用网页的 headline 尺度', (tester) async {
+    await tester.pumpWidget(
+      _bubbleHost([
+        _textMessage(
+          senderType: 'AGENT',
+          content: '# 一级标题\n\n## 二级标题\n\n### 三级标题\n\n#### 四级标题\n\n正文一段',
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_fontSizeOf(tester, '一级标题'), 20);
+    expect(_fontSizeOf(tester, '二级标题'), 18);
+    expect(_fontSizeOf(tester, '三级标题'), 17);
+    // h4 往下一律与正文同大小，只靠字重分层：手机宽度再降字号就看不出层级了。
+    expect(_fontSizeOf(tester, '四级标题'), 16);
+    expect(_fontSizeOf(tester, '正文一段'), 16);
+  });
+
+  // 每一行本来占整宽：左右各剪掉一个头像列（28+8），中间内容列默认撑满。
+  // 不撑满的话，Agent 的一段文档会按字数缩成窄窄一条，宽表格与正文里的图也没地方放。
+  testWidgets('消息内容列剪掉两侧头像列宽并撑满', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400); // 360×800 逻辑像素
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _bubbleHost([_textMessage(senderType: 'AGENT', content: '短')]),
+    );
+    await tester.pumpAndSettle();
+
+    // 这一行里唯一带 BoxDecoration 的 Container 就是气泡本体。
+    final bubble = find.byWidgetPredicate(
+      (widget) => widget is Container && widget.decoration is BoxDecoration,
+    );
+    // 360 − 行内左右 padding 24 − 两侧各一个头像列 36 = 264（头像只有 28+8，剪它是减法不是量）
+    expect(tester.getSize(bubble).width, 264);
+  });
+
+  // 正文里嵌的图不许用渲染器自己的取图：交回 AppImage，宽占满内容列、高按原图比例，
+  // 解码宽度也收在显示边长上——与全站取图并到同一处。
+  testWidgets('Markdown 正文里的图走 AppImage 并限在内容列宽内', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _bubbleHost([
+        _textMessage(
+          senderType: 'AGENT',
+          content: '![航班图](https://oss.example.com/cue/flights.png)',
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+
+    final image = find.descendant(
+      of: find.byType(GptMarkdown),
+      matching: find.byType(AppImage),
+    );
+    expect(image, findsOneWidget);
+    expect(
+      tester.widget<AppImage>(image).url,
+      'https://oss.example.com/cue/flights.png',
+    );
+    // 高不写死：正文里的图按原图比例走，别裁成方块。
+    expect(tester.widget<AppImage>(image).height, isNull);
+    // 画出来就是内容列的净宽（264 − 气泡左右 padding 24），不再按原图尺寸顶破气泡。
+    expect(tester.getSize(image).width, 240);
+  });
+
+  // 参考图那一条：头像与名称是同一行（都在顶上），内容列排在它们下面。
+  // 头像继续底对齐的话，一条长文档会把头像拽到气泡底下，名称就成了没人陪的一行。
+  testWidgets('头像与名称同一行，内容列排在它们下面', (tester) async {
+    await tester.pumpWidget(
+      _bubbleHost([
+        _textMessage(senderType: 'AGENT', content: '第一行\n\n第二行\n\n第三行\n\n第四行'),
+      ], senderName: '行前助理'),
+    );
+    await tester.pumpAndSettle();
+
+    final name = find.text('行前助理');
+    expect(
+      tester.getTopLeft(find.byType(AppAvatar)).dy,
+      tester.getTopLeft(name).dy,
+    );
+    final bubble = find.byWidgetPredicate(
+      (widget) => widget is Container && widget.decoration is BoxDecoration,
+    );
+    expect(
+      tester.getTopLeft(bubble).dy,
+      greaterThan(tester.getBottomRight(name).dy),
+    );
   });
 
   // 会话页顶部换成单个 AppAvatar 之后，叠放头像这条几何只剩 AgentAvatars 自己还在管

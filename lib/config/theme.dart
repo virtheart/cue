@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 
 /// PA联界 的品牌色。色彩契约在 `docs/brand-palink.md`，这里是它的代码形态：
 /// 页面与组件只从 `Theme.of(context).colorScheme` 取色，不写死数值。
@@ -92,6 +93,33 @@ const _dark = _Palette(
   info: Color(0xFF8FA9BC),
 );
 
+/// Markdown 标题在气泡里的字号阶梯。渲染器不自带字号，它吃的是本主题的
+/// `headlineLarge/Medium/Small`（32 / 28 / 24）——那是网页文档的尺度，摆在手机上
+/// 一句话气泡里会大到压垮版面。这里收进正文（16）上下四档，h4 以下只靠字重分层。
+const double _mdH1 = 20;
+const double _mdH2 = 18;
+const double _mdH3 = 17;
+const double _mdH4 = 16;
+
+/// Markdown 的观感只在这一处定：亮暗两档都从同一份 scheme 取色。
+GptMarkdownThemeData _markdown(ColorScheme scheme) {
+  TextStyle heading(double size, FontWeight weight) =>
+      TextStyle(fontSize: size, fontWeight: weight, color: scheme.onSurface);
+  return GptMarkdownThemeData(
+    brightness: scheme.brightness,
+    h1: heading(_mdH1, FontWeight.w700),
+    h2: heading(_mdH2, FontWeight.w700),
+    h3: heading(_mdH3, FontWeight.w600),
+    h4: heading(_mdH4, FontWeight.w600),
+    h5: heading(_mdH4, FontWeight.w600),
+    h6: heading(_mdH4, FontWeight.w600),
+    // 网页文档习惯在 h1 底下画一条通栏线；气泡里那是一条横切版面的硬线。
+    autoAddDividerLineAfterH1: false,
+    // 包默认是 Colors.blue，跟品牌色无关。
+    linkColor: scheme.primary,
+  );
+}
+
 /// 全局主题。颜色只在这里定义，页面不写死数值。
 ///
 /// 主按钮这类"中调彩色铺底 + 文字"的位置，文字统一用深墨黑而不是白：青松绿 #5E8F7A
@@ -143,5 +171,6 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
       space: 0.5,
       color: scheme.outlineVariant,
     ),
+    extensions: [_markdown(scheme)],
   );
 }

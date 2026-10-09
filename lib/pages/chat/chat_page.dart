@@ -251,6 +251,13 @@ class _MessagesState extends ConsumerState<_Messages> {
     final myAvatarKey = ref.watch(
       sessionProvider.select((s) => s.user?.avatarKey),
     );
+    // 名称与头像同一条口径：气泡上方那行取的是会话里我的那份资料，不是再开一条取数路径。
+    final myName = ref.watch(
+      sessionProvider.select((s) {
+        final user = s.user;
+        return user == null ? null : displayName(user);
+      }),
+    );
     final messages = <Message>[..._older, ...recent];
     if (messages.isNotEmpty) {
       _lastSeenSeq = messages.last.seq;
@@ -292,6 +299,7 @@ class _MessagesState extends ConsumerState<_Messages> {
                       avatarKey: mine
                           ? myAvatarKey
                           : widget.conversation.agentAvatarKey,
+                      senderName: mine ? myName : widget.conversation.agentName,
                     );
                   },
                 ),
