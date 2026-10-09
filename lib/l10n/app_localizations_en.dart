@@ -19,7 +19,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navProfile => 'Profile';
 
   @override
-  String get pageTokens => 'Token usage';
+  String get pageTokens => 'Tokens';
 
   @override
   String get loginTitle => 'Sign in to PA联界';
@@ -71,9 +71,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileTitle => 'Profile';
-
-  @override
-  String get profileNickname => 'Nickname';
 
   @override
   String get profileUsername => 'Username';
@@ -227,6 +224,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get digestOrder => '[Order]';
+
+  @override
+  String get tokensRangeToday => 'Today';
+
+  @override
+  String get tokensRange7d => 'Last 7 days';
+
+  @override
+  String get tokensRangeAll => 'All';
+
+  @override
+  String tokensInputOutput(String input, String output) {
+    return 'Input $input · Output $output';
+  }
+
+  @override
+  String get tokensCalls => 'Calls';
+
+  @override
+  String get tokensCached => 'Cache hits (saved)';
+
+  @override
+  String get tokensEmpty => 'No usage records yet';
+
+  @override
+  String get tokensEmptyHint =>
+      'Chat with an Agent and every request will be recorded here';
+
+  @override
+  String get tokensLoadFailed => 'Couldn\'t load usage. Tap to retry.';
 
   @override
   String get profileAvatar => 'Avatar';

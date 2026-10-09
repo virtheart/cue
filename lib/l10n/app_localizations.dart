@@ -119,7 +119,7 @@ abstract class AppLocalizations {
   /// No description provided for @pageTokens.
   ///
   /// In zh, this message translates to:
-  /// **'Tokens 统计'**
+  /// **'Tokens'**
   String get pageTokens;
 
   /// No description provided for @loginTitle.
@@ -223,12 +223,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'我的'**
   String get profileTitle;
-
-  /// No description provided for @profileNickname.
-  ///
-  /// In zh, this message translates to:
-  /// **'昵称'**
-  String get profileNickname;
 
   /// No description provided for @profileUsername.
   ///
@@ -517,6 +511,60 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'[订单]'**
   String get digestOrder;
+
+  /// No description provided for @tokensRangeToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日'**
+  String get tokensRangeToday;
+
+  /// No description provided for @tokensRange7d.
+  ///
+  /// In zh, this message translates to:
+  /// **'近 7 天'**
+  String get tokensRange7d;
+
+  /// No description provided for @tokensRangeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get tokensRangeAll;
+
+  /// No description provided for @tokensInputOutput.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入 {input} · 输出 {output}'**
+  String tokensInputOutput(String input, String output);
+
+  /// No description provided for @tokensCalls.
+  ///
+  /// In zh, this message translates to:
+  /// **'调用次数'**
+  String get tokensCalls;
+
+  /// No description provided for @tokensCached.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存命中（省下的）'**
+  String get tokensCached;
+
+  /// No description provided for @tokensEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有消耗记录'**
+  String get tokensEmpty;
+
+  /// No description provided for @tokensEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'和 Agent 聊几句，这里就会记下每次消耗'**
+  String get tokensEmptyHint;
+
+  /// No description provided for @tokensLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'用量加载失败，点击重试'**
+  String get tokensLoadFailed;
 
   /// No description provided for @profileAvatar.
   ///

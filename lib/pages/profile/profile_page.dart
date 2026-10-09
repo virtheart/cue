@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,7 +15,8 @@ import '../../utils/format.dart';
 import '../../utils/labels.dart';
 import '../../widgets/app_avatar.dart';
 
-/// 我的页：顶部是能换头像的头像卡，下面是当前登录用户的资料，再往下是设置入口与版本。
+/// 我的页：居中的头像英雄区（点它换头像），下面一张资料卡（@用户名 / 邮箱 / 手机 /
+/// 最后登录）、设置入口与页脚版本。
 /// 语言和主题都不在这一页改，它们在设置页（`settings_page.dart`）。
 class ProfilePage extends ConsumerStatefulWidget {
   const ProfilePage({super.key});
@@ -28,12 +30,12 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
   /// 换头像的整段流程（开抽屉 → 取图 → 上传 → 写回）只允许一个在跑：
   /// `_changeAvatar` 在第一个 await 之前就置位、`finally` 里收。
-  /// 这一把锁现在是**第二道防线**：界面那一层已经把入口禁掉了（上传中头像卡的 `onTap`
-  /// 是 null，见 [_AvatarCard]），取图那一段有抽屉的遮罩挡着，第二下本来就落不到头像。
+  /// 这一把锁现在是**第二道防线**：界面那一层已经把入口禁掉了（上传中英雄区的 `onTap`
+  /// 是 null，见 [_Hero]），取图那一段有抽屉的遮罩挡着，第二下本来就落不到头像。
   /// 留着它是因为可重入不由界面状态保证——读屏、语义节点、以后换的可点件都可能绕过那层禁用。
   bool _busy = false;
 
-  /// 上传与写回这两段在路上。只驱动头像卡上那圈转环，不兼当重入锁——
+  /// 上传与写回这两段在路上。只驱动头像上那圈转环，不兼当重入锁——
   /// 取图那一步也在 [_busy] 里，但那时候没有该转的东西。
   bool _uploading = false;
 
@@ -203,6 +205,23 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     return dot < 0 ? '' : filename.substring(dot + 1).toLowerCase();
   }
 
+  /// 入场动效：淡入 + 轻微上滑，按 [delayMs] 依次落位（错峰入场）。
+  /// 系统开了"减弱动态效果"就一步到位（与 `login_page.dart` 的 `_reveal` 同一口径）。
+  Widget _reveal(Widget child, int delayMs) {
+    if (MediaQuery.of(context).disableAnimations) return child;
+    final delay = Duration(milliseconds: delayMs);
+    return child
+        .animate()
+        .fadeIn(delay: delay, duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOut)
+        .slideY(
+          begin: 0.06,
+          delay: delay,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -219,14 +238,20 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         32 + AppMetrics.bottomInset(context),
       ),
       children: [
-        Text(l10n.profileTitle, style: Theme.of(context).textTheme.titleLarge),
+        Text(l10n.profileTitle, style: theme.textTheme.titleLarge),
         const SizedBox(height: 20),
-        _AvatarCard(
-          user: user,
-          uploading: _uploading,
-          failure: _avatarFailure,
-          onTap: _changeAvatar,
-        ),
+        // 英雄区：头像 + 昵称/用户名，整块可点换头像。
+        // 资料还没到（未登录、或在拉 /user/profile）就不占一块位置。
+        if (user != null)
+          _reveal(
+            _Hero(
+              user: user,
+              uploading: _uploading,
+              failure: _avatarFailure,
+              onTap: _changeAvatar,
+            ),
+            0,
+          ),
         if (!session.isLoggedIn)
           Text(l10n.profileNotLoggedIn)
         else if (user == null)
@@ -237,9 +262,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
                       l10n.profileLoadFailed,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                      style: TextStyle(color: theme.colorScheme.error),
                     ),
                   ),
                 )
@@ -247,59 +270,45 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Center(child: CircularProgressIndicator()),
                 )
-        else ...[
-          _ProfileRow(label: l10n.profileNickname, value: user.nickname),
-          _ProfileRow(label: l10n.profileUsername, value: user.username),
-          _ProfileRow(label: l10n.profileEmail, value: user.email),
-          _ProfileRow(label: l10n.profilePhone, value: user.phone),
-          _ProfileRow(
-            label: l10n.profileLastLogin,
-            value: formatDateTime(user.lastLoginTime),
-          ),
-        ],
+        else
+          // 资料卡：四行都在这一张卡里。昵称不占行——它是上面英雄区的标题，
+          // 那行重复已经被这次改版收掉了。
+          _reveal(_InfoCard(user: user), 70),
         // 设置入口：主题、语言、退出都在那一页改。整行 44 高可点，不是只有那两个字能点。
-        InkWell(
-          onTap: () => context.push(RoutePath.settings),
-          child: SizedBox(
-            height: 44,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.profileSettings,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-                Icon(
-                  Icons.chevron_right,
-                  size: 20,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ],
-            ),
+        _reveal(
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _SettingsRow(onTap: () => context.push(RoutePath.settings)),
           ),
+          140,
         ),
         const SizedBox(height: 24),
-        _ProfileRow(
-          label: l10n.profileVersion,
-          value: ref.watch(appVersionProvider).value ?? '—',
+        // 页脚：底部居中的一行小字。
+        Center(
+          child: Text(
+            '${l10n.profileVersion} ${ref.watch(appVersionProvider).value ?? '—'}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
       ],
     );
   }
 }
 
-/// 头像卡：整块可点换头像（上传中是禁用的，见 build 里那句 `onTap`）；
-/// 上传中转环，失败给一句可重试的话。
-class _AvatarCard extends StatelessWidget {
-  const _AvatarCard({
+/// 英雄区：96 的头像（右下角一颗小相机角标）、昵称（缺了退用户名）、`@用户名`；
+/// 上传中转环叠在头像上，失败在下面给原因 + 可重试那句话。
+/// 整块可点换头像（上传中是禁用的，见 build 里那句 `onTap`）。
+class _Hero extends StatelessWidget {
+  const _Hero({
     required this.user,
     required this.uploading,
     required this.failure,
     required this.onTap,
   });
 
-  final User? user;
+  final User user;
   final bool uploading;
 
   /// 失败槽里的原因（`Failure` 或 [_AvatarHitch]），null 表示没失败。
@@ -310,33 +319,30 @@ class _AvatarCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final user = this.user;
-    // 资料还没到（未登录、或在拉 /user/profile）就不占一块位置。
-    if (user == null) return const SizedBox.shrink();
-
     final reason = failure == null ? null : _hitchSentence(failure!, l10n);
 
     return Semantics(
-      // 这行可点，但它露出来的字是昵称和用户名：读屏得知道点它是去管头像。
+      // 这整块可点，但它露出来的字是昵称和用户名：读屏得知道点它是去管头像。
       label: l10n.profileAvatar,
       child: InkWell(
         // 上传中是**禁用**而不是"点了没反应"：规格 §3.4 要的是按钮禁用防重复提交。
-        // 留着 onTap 的话，卡片照样溅水花、照样被读屏报成可点的按钮，然后静默 no-op。
+        // 留着 onTap 的话，这块照样溅水花、照样被读屏报成可点的按钮，然后静默 no-op。
         // [_changeAvatar] 开头那个 `_busy` 检查照旧留着当第二道防线：这一层只管界面状态，
         // 流程本身的可不可入不由它保证。
         onTap: uploading ? null : onTap,
+        borderRadius: BorderRadius.circular(24),
         child: Padding(
-          // 上下各 12 加 72 的头像：整块 96 高，远超 44 那条触控底线。
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
             children: [
               SizedBox(
-                width: 72,
-                height: 72,
+                // 96 的头像 + 触控余量：整块远超 44 那条底线。
+                width: 96,
+                height: 96,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    AppAvatar(url: user.avatar, size: 72),
+                    AppAvatar(url: user.avatar, size: 96),
                     if (uploading)
                       Semantics(
                         // 转环自己不出声：这一句让读屏知道现在是在传，不是卡住了。
@@ -347,63 +353,234 @@ class _AvatarCard extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2.5),
                         ),
                       ),
+                    // 相机角标：换头像的入口提示。原来在行尾悬着一颗相机图标，
+                    // 现在收进头像右下角，和头像一起说明"点这里是换头像"。
+                    const Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: _CameraBadge(),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      (user.nickname?.isEmpty ?? true)
-                          ? user.username
-                          : user.nickname!,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '@${user.username}',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (failure != null) ...[
-                      const SizedBox(height: 6),
-                      // 原因一句、可重试那句一句：合成一行就谁都没法原样引用它。
-                      if (reason != null)
-                        Text(
-                          reason,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.error,
-                          ),
-                        ),
-                      Text(
-                        l10n.profileAvatarFailed,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
-                    ],
-                  ],
+              const SizedBox(height: 12),
+              Text(
+                (user.nickname?.isEmpty ?? true) ? user.username : user.nickname!,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(width: 8),
-              Icon(
-                Icons.photo_camera_outlined,
-                size: 20,
-                color: theme.colorScheme.onSurfaceVariant,
+              const SizedBox(height: 2),
+              Text(
+                '@${user.username}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
+              if (failure != null) ...[
+                const SizedBox(height: 6),
+                // 原因一句、可重试那句一句：合成一行就谁都没法原样引用它。
+                if (reason != null)
+                  Text(
+                    reason,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                Text(
+                  l10n.profileAvatarFailed,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 头像右下角的小圆角标。只在本页用，所以留在页面文件里。
+class _CameraBadge extends StatelessWidget {
+  const _CameraBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      width: 28,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        // 品牌绿只在这颗"按钮"大小的角标上出现（契约：不做大面积铺色），
+        // 外圈一圈页面底色，头像再花也分得开。
+        color: colors.primary,
+        shape: BoxShape.circle,
+        border: Border.all(color: colors.surface, width: 2),
+      ),
+      child: Icon(Icons.photo_camera_outlined, size: 14, color: colors.onPrimary),
+    );
+  }
+}
+
+/// 资料卡：`@用户名 / 邮箱 / 手机 / 最后登录` 四行卡，行间是 theme 那条细线。
+/// 昵称不在卡里——它是英雄区的标题（这次改版收掉的唯一重复信息）。
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.user});
+
+  final User user;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final rows = [
+      _InfoRow(
+        icon: Icons.alternate_email,
+        label: l10n.profileUsername,
+        value: '@${user.username}',
+      ),
+      _InfoRow(
+        icon: Icons.mail_outline_rounded,
+        label: l10n.profileEmail,
+        value: user.email,
+      ),
+      _InfoRow(
+        icon: Icons.phone_iphone_rounded,
+        label: l10n.profilePhone,
+        value: user.phone,
+      ),
+      _InfoRow(
+        icon: Icons.schedule_rounded,
+        label: l10n.profileLastLogin,
+        value: formatDateTime(user.lastLoginTime),
+      ),
+    ];
+    return _Card(
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const Divider(),
+            rows[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 一行"小图标 + 标签 + 右对齐的值"。只在本页用，所以留在页面文件里。
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.icon, required this.label, this.value});
+
+  final IconData icon;
+  final String label;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: colors.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              (value == null || value!.isEmpty) ? '—' : value!,
+              style: theme.textTheme.bodyMedium,
+              textAlign: TextAlign.end,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 设置入口：卡里的一行，设置图标 + 「设置」 + chevron，整行可点。
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return _Card(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          // 44 恰好是触控底线：这一行整行可点，不是只有那两个字。
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.settings_outlined,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    l10n.profileSettings,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  size: 20,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 本页卡片的共同底：主题 card 面 + 一圈极淡的描边 + 20 圆角。
+class _Card extends StatelessWidget {
+  const _Card({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
     );
   }
 }
@@ -431,44 +608,4 @@ String? _hitchSentence(Object failure, AppLocalizations l10n) {
     _AvatarHitch.oversized => l10n.profileAvatarTooLarge,
     _AvatarHitch.pickFailed => null,
   };
-}
-
-/// 一行"标签 + 值"。只在本页用，所以留在页面文件里。
-///
-/// 它原来还有一个 `trailing` 槽，是给"语言"那一行的下拉用的；重复的语言入口删掉后
-/// 再没人传它，就一起收了（要挂控件的那一行是设置入口，它自己是一个 InkWell）。
-class _ProfileRow extends StatelessWidget {
-  const _ProfileRow({required this.label, this.value});
-
-  final String label;
-  final String? value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          SizedBox(
-            width: 96,
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              (value == null || value!.isEmpty) ? '—' : value!,
-              style: theme.textTheme.bodyMedium,
-              textAlign: TextAlign.end,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

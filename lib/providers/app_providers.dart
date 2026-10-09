@@ -5,6 +5,7 @@ import '../api/agent_api.dart';
 import '../api/auth_api.dart';
 import '../api/conversation_api.dart';
 import '../api/file_api.dart';
+import '../api/usage_api.dart';
 import '../api/user_api.dart';
 import '../models/user.dart';
 import '../network/http.dart';
@@ -36,6 +37,10 @@ final agentApiProvider = Provider<AgentApi>(
 
 final conversationApiProvider = Provider<ConversationApi>(
   (ref) => ConversationApi(ref.watch(httpProvider)),
+);
+
+final usageApiProvider = Provider<UsageApi>(
+  (ref) => UsageApi(ref.watch(httpProvider)),
 );
 
 final fileApiProvider = Provider<FileApi>(

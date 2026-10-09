@@ -2,7 +2,7 @@
   "navChats": "会话",
   "navTokens": "Tokens",
   "navProfile": "我的",
-  "pageTokens": "Tokens 统计",
+  "pageTokens": "Tokens",
   "loginTitle": "登录 PA联界",
   "loginWelcome": "欢迎回来",
   "loginShowPassword": "显示密码",
@@ -20,7 +20,6 @@
   "loginUsernameRequired": "请输入用户名",
   "loginPasswordRequired": "请输入密码",
   "profileTitle": "我的",
-  "profileNickname": "昵称",
   "profileUsername": "用户名",
   "profileEmail": "邮箱",
   "profilePhone": "手机号",
@@ -90,6 +89,25 @@
   "digestImage": "[图片]",
   "digestFile": "[文件]",
   "digestOrder": "[订单]",
+  "tokensRangeToday": "今日",
+  "tokensRange7d": "近 7 天",
+  "tokensRangeAll": "全部",
+  "tokensInputOutput": "输入 {input} · 输出 {output}",
+  "@tokensInputOutput": {
+    "placeholders": {
+      "input": {
+        "type": "String"
+      },
+      "output": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensCalls": "调用次数",
+  "tokensCached": "缓存命中（省下的）",
+  "tokensEmpty": "还没有消耗记录",
+  "tokensEmptyHint": "和 Agent 聊几句，这里就会记下每次消耗",
+  "tokensLoadFailed": "用量加载失败，点击重试",
   "profileAvatar": "头像",
   "profileAvatarFromGallery": "从相册选择",
   "profileAvatarFromCamera": "拍照",

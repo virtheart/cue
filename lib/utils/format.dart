@@ -35,4 +35,54 @@ String formatFileSize(int? bytes) {
   return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
 }
 
+/// 十万：缩写 K 的起点。再低一档的数字（12,345）原样示人更可信——
+/// 它小到能一眼读完，改成"12.3K"反而丢掉了精确值。
+const int _tokensAbbrevFrom = 100000;
+
+/// 缩写单位，从 K 起每千进一档。
+const List<String> _tokenUnits = ['K', 'M', 'B', 'T'];
+
+/// token 数的说人话形态：`12,345` / `345.6K` / `1.2M`。
+///
+/// 规则（页面与测试共用的同一份口径）：
+/// - `<= 0` 一律 `0`（没有消耗这一档，负数按坏数据当 0 处理）；
+/// - `< 100000` 原样给整数、三位一逗号；
+/// - `>= 100000` 按 K/M/B/T 缩写，**一位小数**、四舍五入；
+/// - 进位：`999,999` 缩成 `1000.0K` 时升一档显示 `1M`，不出现 `1000K`；
+/// - 小数是 `.0` 时收掉（`812000` → `812K`，不是 `812.0K`）。
+///
+/// 界面上它只用于展示（总量卡与每行统计），不做逆解析，所以返回 String。
+String formatTokens(int value) {
+  if (value <= 0) return '0';
+  if (value < _tokensAbbrevFrom) return _grouped(value);
+  var scaled = value / 1000;
+  var unit = 0;
+  while (true) {
+    final rounded = double.parse(scaled.toStringAsFixed(1));
+    // 最后一位单位不再升档（T 之上没有字头可用），照实给数。
+    if (rounded < 1000 || unit == _tokenUnits.length - 1) {
+      return '${_trimZero(rounded)}${_tokenUnits[unit]}';
+    }
+    scaled = rounded / 1000;
+    unit++;
+  }
+}
+
+/// 整数三位一逗号。只在 [formatTokens] 的正数小值分支上用。
+String _grouped(int value) {
+  final digits = value.toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+    buffer.write(digits[i]);
+  }
+  return buffer.toString();
+}
+
+/// 一位小数，`.0` 收掉：345.6 保持十进制一位，812.0 变 812。
+String _trimZero(double value) {
+  final text = value.toStringAsFixed(1);
+  return text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
+}
+
 String _two(int value) => value.toString().padLeft(2, '0');

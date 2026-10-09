@@ -14,6 +14,7 @@ import 'package:palink/api/agent_api.dart';
 import 'package:palink/api/auth_api.dart';
 import 'package:palink/api/conversation_api.dart';
 import 'package:palink/api/file_api.dart';
+import 'package:palink/api/usage_api.dart';
 import 'package:palink/api/user_api.dart';
 import 'package:palink/config/theme.dart';
 import 'package:palink/l10n/app_localizations.dart';
@@ -23,6 +24,7 @@ import 'package:palink/models/agent.dart';
 import 'package:palink/models/conversation.dart';
 import 'package:palink/models/login_vo.dart';
 import 'package:palink/models/message.dart';
+import 'package:palink/models/usage_stats.dart';
 import 'package:palink/models/user.dart';
 import 'package:palink/network/http.dart';
 import 'package:palink/pages/auth/login_page.dart';
@@ -62,6 +64,22 @@ class _FailingAgentApi implements AgentApi {
   @override
   Future<List<Agent>> listAll() async =>
       throw const Failure.local(FailureKind.offline);
+}
+
+/// 用量接口替身：Tokens tab 的 tab 用例只路过这一页，给一份零记录即可
+/// （页面的三态与数字另有 `test/pages/tokens_stats_page_test.dart` 专管）。
+class _FakeUsageApi implements UsageApi {
+  const _FakeUsageApi();
+
+  @override
+  Future<UsageStats> tokens(UsageRange range) async => const UsageStats(
+    total: 0,
+    input: 0,
+    output: 0,
+    cached: 0,
+    calls: 0,
+    agents: [],
+  );
 }
 
 /// 登录接口替身：换账号那条用例要走真的 `SessionNotifier.login()`，
@@ -624,6 +642,7 @@ Widget wrap(
   GoRouter router, {
   AgentApi? agentApi,
   ConversationApi? conversationApi,
+  UsageApi? usageApi,
   AuthApi? authApi,
   UserApi? userApi,
   FileApi? fileApi,
@@ -635,6 +654,7 @@ Widget wrap(
     container == null ||
         (agentApi == null &&
             conversationApi == null &&
+            usageApi == null &&
             authApi == null &&
             userApi == null &&
             fileApi == null &&
@@ -652,6 +672,9 @@ Widget wrap(
       conversationApiProvider.overrideWithValue(
         conversationApi ?? _FakeConversationApi(),
       ),
+      // Tokens tab 的页面一建就往这个接口要数：不 override 的话，
+      // "点一下底栏"那些用例会拿着真 Http 去连真后端。
+      usageApiProvider.overrideWithValue(usageApi ?? const _FakeUsageApi()),
       if (authApi != null) authApiProvider.overrideWithValue(authApi),
       // 换头像那三步吃的就是这三个注入位：不传时保持现状（走真 provider），
       // 免得别的用例意外连上真实接口去查相册。
@@ -1092,7 +1115,8 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.donut_small_outlined).last);
     await tester.pumpAndSettle();
-    expect(find.text('Tokens 统计'), findsOneWidget);
+    // 页头标题就是「Tokens」：旧占位的「Tokens 统计」已随页面重做撤掉。
+    expect(find.text('Tokens'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.person_outline).last);
     await tester.pumpAndSettle();
@@ -1244,7 +1268,7 @@ void main() {
       wrap(createAppRouter(initialLocation: RoutePath.tokens)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Tokens 统计'), findsOneWidget);
+    expect(find.text('Tokens'), findsOneWidget);
   });
 
   // 会话页现在只收 agentId：会话由页面自己 open，名称与头像都取后端算好的会话字段。

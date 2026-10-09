@@ -19,7 +19,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navProfile => '我的';
 
   @override
-  String get pageTokens => 'Tokens 统计';
+  String get pageTokens => 'Tokens';
 
   @override
   String get loginTitle => '登录 PA联界';
@@ -71,9 +71,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get profileTitle => '我的';
-
-  @override
-  String get profileNickname => '昵称';
 
   @override
   String get profileUsername => '用户名';
@@ -224,6 +221,35 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get digestOrder => '[订单]';
+
+  @override
+  String get tokensRangeToday => '今日';
+
+  @override
+  String get tokensRange7d => '近 7 天';
+
+  @override
+  String get tokensRangeAll => '全部';
+
+  @override
+  String tokensInputOutput(String input, String output) {
+    return '输入 $input · 输出 $output';
+  }
+
+  @override
+  String get tokensCalls => '调用次数';
+
+  @override
+  String get tokensCached => '缓存命中（省下的）';
+
+  @override
+  String get tokensEmpty => '还没有消耗记录';
+
+  @override
+  String get tokensEmptyHint => '和 Agent 聊几句，这里就会记下每次消耗';
+
+  @override
+  String get tokensLoadFailed => '用量加载失败，点击重试';
 
   @override
   String get profileAvatar => '头像';
