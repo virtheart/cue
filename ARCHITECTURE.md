@@ -152,7 +152,19 @@ test/app_test.dart                 # 冒烟：无 token 落登录页 / 首页会
 test/utils/labels_test.dart        # 失败文案在 zh/en 下各取哪句
 ```
 
-## 2. 规则（5 条）
+## 2. 实时通道与上线拉取
+
+"有消息就更新"由三层各司其职，别把职责搅在一起：
+
+1. **在线 WS（事件只叫醒）**：登录后连后端 `/ws`，地址从 `Env.apiBaseUrl` 派生（`http→ws`、`https→wss`，尾部规范化后拼 `/ws`），不落第二份地址配置；头 `Authorization` 是 token 原值（**没有 Bearer**，与 `network/http.dart` 同口径）。断线 1s/2s/4s/8s/16s/30s… 退避重连；连上后每 30 秒发字面量 `{"v":1,"type":"ping"}`，`pong` 只当活标记、不进事件流；握手 401（按完整文本 `HTTP status code: 401` 判定）不重连，停服务并走既有登出（`sessionProvider.clear()` → 回 `/login`）。事件信封是后端冻结契约，客户端不许猜：`{"v":1,"type":…,"data":{…}}`；`message.created` 的 `data` 七字段 `conversationId/seq/agentId(可为显式 null)/senderType/type/digest/lastMessageAt(epoch 毫秒)`；解析层不筛 type，**未知 type 一律忽略**（后端加新事件时老客户端不炸）。
+2. **离线厂商推送唤醒（⑤，未做）**：App 不在线时由推送把人叫醒，醒来做的事与第 3 层相同。接上它之前，离线期间的消息靠下一次上线补。
+3. **上线拉取**：连接成功（`connects` 增长，首连由列表首拉天然覆盖）、断线重连成功、回前台（`resumed`）各对齐一次——列表整拉 + 正在看的会话按本地最大 seq `appendSince`。
+
+铁律一条：**事件只叫醒，数据永远走 REST 的 seq 游标**——事件里的 seq/digest 只是路标，列表就地 patch、未读、横幅都从这里出发，最终真相以 REST 重取为准（`/ws` 与 REST 在"谁是数据源"上没有第二套房）。
+
+落点：`lib/realtime/realtime_event.dart`（事件模型 + 地址派生）、`lib/realtime/realtime_service.dart`（连接/退避/心跳/401 出口）、`lib/providers/realtime_providers.dart`（服务实例、`activeConversationIdProvider`、`bannerProvider` 与把事件接给列表/chat/横幅的 `RealtimeBridge`）、`lib/widgets/new_message_banner.dart`（全局横幅：叠在 `MaterialApp.router.builder` 里，点进对应 chat、4 秒自动收、上滑可消）。**删掉的 2 秒轮询**：chat 页与列表页都不再有 2 秒周期请求——`Timer.periodic` 在 `lib/` 只剩两处：WS 的 30 秒 ping、chat 等待回复的 15 秒兜底（兜底只在 WS 断线时止损、90 秒封顶，不是主路径）。与已移除的云电脑桌面通道（WSS）无关：那条是操控桌面、整类移出范围；这条只送会话事件。
+
+## 3. 规则（5 条）
 
 1. **单向依赖**：`pages → providers → api → network`。`models`、`config`、`utils`、`l10n` 谁都能引；`api/`、`providers/`、`network/` 不 import `pages/`。
 2. **组件归属只有一条判据**：只在本页用 → 页面文件底部的私有类；被第二个页面用到 → 才移到 `widgets/`（现在的住户：`app_avatar.dart` 取图与占位，会话行、通讯录行、消息气泡和会话页顶部那一行（chat_page.dart:93）都在用；`agent_avatars.dart` 只管多头像排布，服务的是还没落地的群组会话，**今天没有任何页面在消费它**，只剩组件测试守着——别把它当成活界面表面，也别据此再往里加通用件；`message_bubble.dart` 是这条判据上先住进来的一位，今天只有 chat_page 在用，等第二个消费者出现才算真站住）。
@@ -160,7 +172,7 @@ test/utils/labels_test.dart        # 失败文案在 zh/en 下各取哪句
 4. **不预置抽象**：不建 repository / domain / 抽象接口（单数据源下它是第二份事实，`api/` 文件即数据层）、不建 DTO 文件、不建 barrel 导出、不给未实现的接口留空目录或空文件。
 5. **界面不裸出细节**：时间只走 `utils/format.dart`，颜色间距字号只取 `config/theme.dart`（色值契约在 `docs/brand-palink.md`），触控目标不小于 44×44（PRD §7.6）。
 
-## 3. 范围与未决
+## 4. 范围与未决
 
 1. **`/user/profile` 是这轮为移动端补的自助接口**（后端 `ProfileController`，`@SaCheckLogin`）。`/user/**` 的其余端点整类要 admin 角色，App 不用；身份一律取自会话，不接受 id 入参。
 2. **token 明文落盘是你拍的**：`shared_preferences`，重启自动带 token 进首页。换加密存储只改账号态这一处（`storage/token_storage.dart`）；设备偏好在 `storage/settings_storage.dart`，主题与语言两个键，不加密、也不随退出登录清掉。
@@ -170,7 +182,7 @@ test/utils/labels_test.dart        # 失败文案在 zh/en 下各取哪句
 6. **`/library`、`/event`、`/task` 这组接口后端还没有**：对应的 `api/` 与 `models/` 文件等接口落地再建，`/role`、`/init` 是后台能力不进 App。
 7. **一行备注**：PRD §1.3/§7.1 仍写"MVP 只做响应式 H5+PWA、Web Push"，工程是 Flutter；桌面旁观/接管也已缩范围。这几处要不要我改 PRD，你说一声。
 
-## 4. 本机命令
+## 5. 本机命令
 
 `flutter` 与 `dart` 不在 PATH，SDK 由 fvm 管理（`/opt/homebrew/bin/fvm`，默认 3.47.5 / Dart 3.13.4）：
 
