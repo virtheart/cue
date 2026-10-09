@@ -69,6 +69,7 @@ lib/
 ├── providers/
 │   ├── app_providers.dart         #   httpProvider、authApiProvider、userApiProvider、agentApiProvider、
 │   │                              #   conversationApiProvider、fileApiProvider、avatarSourceProvider（取图的 image_picker 缝）、
+│   │                              #   messageSoundProvider（新消息提示音的缝）、
 │   │                              #   storedTokenProvider、appVersionProvider
 │   │                              #   SessionNotifier + sessionProvider：token 与当前用户的全局状态，登录/拉资料/清会话都在这
 │   │                              #   appVersionProvider 用 package_info_plus 取"版本+构建号"
@@ -169,7 +170,7 @@ test/utils/labels_test.dart        # 失败文案在 zh/en 下各取哪句
 
 铁律一条：**事件只叫醒，数据永远走 REST 的 seq 游标**——事件里的 seq/digest 只是路标，列表就地 patch、未读、横幅都从这里出发，最终真相以 REST 重取为准（`/ws` 与 REST 在"谁是数据源"上没有第二套房）。
 
-落点：`lib/realtime/realtime_event.dart`（事件模型 + 地址派生）、`lib/realtime/realtime_service.dart`（连接/退避/心跳/401 出口）、`lib/providers/realtime_providers.dart`（服务实例、`activeConversationIdProvider`、`bannerProvider` 与把事件接给列表/chat/横幅的 `RealtimeBridge`）、`lib/widgets/new_message_banner.dart`（全局横幅：叠在 `MaterialApp.router.builder` 里，点进对应 chat、4 秒自动收、上滑可消）。**删掉的 2 秒轮询**：chat 页与列表页都不再有 2 秒周期请求——`Timer.periodic` 在 `lib/` 只剩两处：WS 的 30 秒 ping、chat 等待回复的 15 秒兜底（兜底只在 WS 断线时止损、90 秒封顶，不是主路径）。与已移除的云电脑桌面通道（WSS）无关：那条是操控桌面、整类移出范围；这条只送会话事件。
+落点：`lib/realtime/realtime_event.dart`（事件模型 + 地址派生）、`lib/realtime/realtime_service.dart`（连接/退避/心跳/401 出口）、`lib/providers/realtime_providers.dart`（服务实例、`activeConversationIdProvider`、`bannerProvider` 与把事件接给列表/chat/横幅的 `RealtimeBridge`）、`lib/widgets/new_message_banner.dart`（全局横幅：叠在 `MaterialApp.router.builder` 里，点进对应 chat、4 秒自动收、上滑可消）、`lib/sound/message_sound.dart`（提示音：桥判定"看得见但不在这个会话"才响一声，走 audioplayers 的 SoundPool 低延迟通道、不抢音频焦点、1 秒内连发只响一遍。响与弹共用 `applyCreated` 的返回值这把幂等尺子——重复/更旧的 seq 不再弹横幅也不再响；提示音排在横幅之前，因为新会话的头一条正解析不出横幅内容，不能跟着一起哑。App 不在前台时的叫醒仍归⑤）。**删掉的 2 秒轮询**：chat 页与列表页都不再有 2 秒周期请求——`Timer.periodic` 在 `lib/` 只剩两处：WS 的 30 秒 ping、chat 等待回复的 15 秒兜底（兜底只在 WS 断线时止损、90 秒封顶，不是主路径）。与已移除的云电脑桌面通道（WSS）无关：那条是操控桌面、整类移出范围；这条只送会话事件。
 
 ## 3. 规则（5 条）
 

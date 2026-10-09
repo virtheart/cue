@@ -22,6 +22,7 @@ import 'package:palink/providers/realtime_providers.dart';
 import 'package:palink/realtime/realtime_event.dart';
 import 'package:palink/realtime/realtime_service.dart';
 import 'package:palink/routes.dart';
+import 'package:palink/sound/message_sound.dart';
 
 // 实时接线层的用例：用假服务把 events/connects/unauthorized 三条流捏在手里，
 // 走真实链路（桥 → 控制器 → 页面）断言行为；不建真 socket、不碰真接口。
@@ -62,6 +63,18 @@ class _FakeRealtimeService implements RealtimeService {
 class _FakeAgentApi implements AgentApi {
   @override
   Future<List<Agent>> listAll() async => const [];
+}
+
+/// 提示音假件：只数响了几声。真件要过平台通道（SoundPool），widget 测试里没有插件注册；
+/// 继承而不是 implements——那几个配置字段（音源路径/时长/冷却）不该由假件重新交代一遍。
+class _FakeMessageSound extends MessageSound {
+  int plays = 0;
+
+  @override
+  Future<void> play() async => plays++;
+
+  @override
+  Future<void> dispose() async {}
 }
 
 class _FakeUserApi implements UserApi {
@@ -204,6 +217,7 @@ Widget _wrap({
     conversationApiProvider.overrideWithValue(conversationApi),
     agentApiProvider.overrideWithValue(_FakeAgentApi()),
     userApiProvider.overrideWithValue(_FakeUserApi()),
+    messageSoundProvider.overrideWithValue(_FakeMessageSound()),
     storedTokenProvider.overrideWithValue('t'),
   ],
   child: PalinkApp(router: createAppRouter()),
@@ -211,6 +225,10 @@ Widget _wrap({
 
 ProviderContainer _containerOf(WidgetTester tester) =>
     ProviderScope.containerOf(tester.element(find.byType(PalinkApp)));
+
+/// 本轮提示音响了几声（假件只记账）。
+int _plays(ProviderContainer container) =>
+    (container.read(messageSoundProvider) as _FakeMessageSound).plays;
 
 /// 进会话页并等首拉落定。
 Future<void> _openChat(WidgetTester tester) async {
@@ -317,6 +335,7 @@ void main() {
     expect(api.sinceSeqs, contains(2));
     expect(find.text('第二条回复'), findsOneWidget);
     expect(container.read(bannerProvider), isNull); // 人就在会话里，不弹
+    expect(_plays(container), 0); // 也不响
 
     // 退出会话：当前会话清掉（转场后事件不再被当成"在看"）。
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
@@ -411,6 +430,7 @@ void main() {
     expect(list.map((conversation) => conversation.id), ['c2', 'c1']);
     expect(list.first.unread, 1); // 0 + 1
     expect(list.first.lastSeq, 2);
+    expect(_plays(container), 1); // 不在眼前的一条：响一声
 
     // 自己发的消息不弹横幅，也不换掉当前这条。
     realtime.eventsController.add(
@@ -424,6 +444,56 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(container.read(bannerProvider)!.digest, '来自 c2 的新消息');
+    expect(_plays(container), 1); // 自己发的不该在耳朵上再戳一遍
+  });
+
+  testWidgets('新会话的第一条消息：横幅这一轮解析不出，提示音仍要响', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(records: [_c1, _c2], room: []);
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+
+    final container = _containerOf(tester);
+    // 列表里还没有这条会话（刚开聊）：控制器的应对是整体重拉，不是猜。
+    realtime.eventsController.add(
+      _created(conversationId: 'c9', seq: 1, digest: '新会话的头一条'),
+    );
+    await tester.pumpAndSettle();
+
+    // 横幅要的是头像和名称，这一轮列表还没回来 → 弹不出（有意的：没头没脸的横幅比不弹更糟）。
+    expect(container.read(bannerProvider), isNull);
+    expect(api.listAllCalls, greaterThan(1));
+    // 提示音不吃这些内容，所以它不能跟着横幅一起哑掉——否则"有人找"这件事就没发生。
+    expect(_plays(container), 1);
+  });
+
+  testWidgets('重连补发的重复 seq：游标没动，横幅与提示音都不该再来一遍', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(records: [_c1, _c2], room: []);
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+
+    final container = _containerOf(tester);
+    realtime.eventsController.add(
+      _created(conversationId: 'c2', seq: 2, digest: '第一次送到'),
+    );
+    await tester.pumpAndSettle();
+    expect(_plays(container), 1);
+
+    // 断线重连把同一条事件又唤醒一次（seq 相同）。
+    realtime.eventsController.add(
+      _created(conversationId: 'c2', seq: 2, digest: '补发的同一条'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_plays(container), 1);
+    expect(container.read(bannerProvider)!.digest, '第一次送到');
+    expect(
+      container.read(conversationListProvider).value!.first.unread,
+      1,
+    ); // 未读没被 +2
   });
 
   testWidgets('不在前台不弹横幅；回前台恢复并顺手对齐列表', (tester) async {
@@ -441,6 +511,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(container.read(bannerProvider), isNull);
+    expect(_plays(container), 0); // 人不在前台：叫醒归系统通知（⑤），不归这条通道
 
     final callsBefore = api.listAllCalls;
     _toForeground(tester);
@@ -452,6 +523,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(container.read(bannerProvider)!.digest, '前台来的');
+    expect(_plays(container), 1); // 到前台了才补上这一声
   });
 
   testWidgets('重连成功（connects 增长）触发列表对齐；首次不重复拉', (tester) async {

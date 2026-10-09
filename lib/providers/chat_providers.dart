@@ -47,23 +47,27 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
   /// - 命中：补 `lastDigest/lastType/lastMessageAt/lastSeq`，按 `lastMessageAt` 序前移；
   ///   正在看的会话不动未读（已读由 chat 页的 `PUT /read` 推进），其余 `unread + 1`；
   /// - 没命中：整体重拉，不猜（新会话、或事件指向的会话已不在列表里）。
-  void applyCreated(MessageCreatedEvent event) {
+  ///
+  /// 返回值是**这一条事件有没有真的推进游标**：重复 seq / 更旧 seq 返回 false，
+  /// 会话不在列表里（重拉了）与正常 patch 返回 true，列表还没到手返回 false。
+  /// 桥拿它决定横幅与提示音——幂等这把尺子只在这一处量，不另落第二份。
+  bool applyCreated(MessageCreatedEvent event) {
     final conversations = state.value;
     if (conversations == null) {
-      return; // 列表还没到手：首拉会把最新摘要带上，没有可 patch 的底
+      return false; // 列表还没到手：首拉会把最新摘要带上，没有可 patch 的底
     }
     final index = conversations.indexWhere(
       (conversation) => conversation.id == event.conversationId,
     );
     if (index < 0) {
       unawaited(refresh());
-      return;
+      return true;
     }
     final current = conversations[index];
     // seq 幂等守卫：重复 seq（重连补发/多端竞态）会让未读 +2；更旧的 seq 会让
     // lastSeq/digest 回退。同一把尺子（<=）一起挡掉——乐观 patch 只许向前走。
     if (event.seq <= current.lastSeq) {
-      return;
+      return false;
     }
     final active = ref.read(activeConversationIdProvider);
     final patched = Conversation(
@@ -94,6 +98,7 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
           !conversation.lastMessageAt!.isAfter(patched.lastMessageAt!),
     );
     state = AsyncData([...rest]..insert(at < 0 ? rest.length : at, patched));
+    return true;
   }
 }
 

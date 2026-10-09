@@ -9,6 +9,7 @@ import '../api/usage_api.dart';
 import '../api/user_api.dart';
 import '../models/user.dart';
 import '../network/http.dart';
+import '../sound/message_sound.dart';
 import '../storage/token_storage.dart';
 import '../utils/avatar_source.dart';
 
@@ -51,6 +52,13 @@ final fileApiProvider = Provider<FileApi>(
 final avatarSourceProvider = Provider<AvatarSource>(
   (ref) => const ImagePickerAvatarSource(),
 );
+
+/// 新消息提示音；测试里 override 成记账的假件（真件要过平台通道）。
+final messageSoundProvider = Provider<MessageSound>((ref) {
+  final sound = MessageSound();
+  ref.onDispose(sound.dispose);
+  return sound;
+});
 
 /// 安装包版本（"我的"页展示）。`1.0.0+1` 这种形态：版本名 + 构建号。
 final appVersionProvider = FutureProvider<String>((ref) async {

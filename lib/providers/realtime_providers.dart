@@ -12,6 +12,7 @@ import 'chat_providers.dart';
 
 // 实时通道的接线层：服务实例、当前会话、横幅状态，以及把它们和
 // 会话控制器（chat_providers.dart）接起来的桥。事件只叫醒，数据永远走 REST。
+// 桥还决定"这一条要不要叫醒用户的耳朵"（sound/message_sound.dart）。
 
 /// 当前打开着的会话 id（ChatPage 进入写、退出清）。
 ///
@@ -128,16 +129,25 @@ class RealtimeBridge {
     if (created == null) {
       return; // 未知 type 一律忽略（冻结契约）
     }
-    _ref.read(conversationListProvider.notifier).applyCreated(created);
+    // 列表那条游标有没有真的向前走：重复/更旧的 seq（重连补发）不算新消息，
+    // 不该再弹一次横幅、再响一声。
+    final advanced = _ref
+        .read(conversationListProvider.notifier)
+        .applyCreated(created);
     final active = _ref.read(activeConversationIdProvider);
     if (active == created.conversationId) {
-      // 人就在这个会话里：只做增量，不弹横幅（§0 决策表）。
+      // 人就在这个会话里：只做增量，不弹横幅也不响（§0 决策表）。
+      // 这一拉吃的是消息表自己的 seq 游标，与列表摘要那条 seq 可以不同步
+      //（列表先到、消息还没补齐就是这种时刻），所以不跟着 advanced 一起挡。
       unawaited(_appendSince(created.conversationId));
       return;
     }
-    if (created.senderType == 'USER' || !_foreground) {
+    if (!advanced || created.senderType == 'USER' || !_foreground) {
       return;
     }
+    // 先响再弹：提示音不需要头像和名称，而新会话的第一条消息这一轮横幅正解析不出来
+    //（列表里还没有它），不响就等于这件事没发生。
+    unawaited(_ref.read(messageSoundProvider).play());
     final item = _bannerFor(created);
     if (item != null) {
       _ref.read(bannerProvider.notifier).state = item;
