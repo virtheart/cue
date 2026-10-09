@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/message.dart';
@@ -85,6 +86,8 @@ Widget _messageBody(BuildContext context, Message message) =>
       final TextPayload payload => _TextBody(
         text: payload.text,
         streaming: message.isStreaming,
+        // 对方发回来的是 Markdown 文档，用户手打的是纯文本：一侧按文档排，一侧照原样。
+        markdown: !message.fromMe,
       ),
       final MediaPayload payload => _MediaBody(payload: payload),
       final FilePayload payload => _FileBody(payload: payload),
@@ -110,22 +113,28 @@ Widget _image(
 );
 
 class _TextBody extends StatelessWidget {
-  const _TextBody({required this.text, required this.streaming});
+  const _TextBody({
+    required this.text,
+    required this.streaming,
+    required this.markdown,
+  });
 
   final String text;
   final bool streaming;
 
+  /// 这条正文要不要按 Markdown 排。Agent 的产出是文档，用户输入是纯文本。
+  final bool markdown;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Text.rich(
-      TextSpan(
-        text: text,
-        // Agent 还在往里写时挂个省略号，而不是等定稿才出现——否则用户以为没在动。
-        children: streaming ? const [TextSpan(text: ' ▍')] : null,
-      ),
-      style: theme.textTheme.bodyLarge,
-    );
+    // Agent 还在往里写时挂个光标，而不是等定稿才出现——否则用户以为没在动。
+    final body = streaming ? '$text ▍' : text;
+    if (markdown) {
+      // 字号必须显式交给它：不传 style 就落回渲染器自己的默认档，气泡会一眼看出偏小。
+      return GptMarkdown(body, style: theme.textTheme.bodyLarge);
+    }
+    return Text(body, style: theme.textTheme.bodyLarge);
   }
 }
 

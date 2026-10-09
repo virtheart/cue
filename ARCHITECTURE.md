@@ -144,6 +144,8 @@ lib/
 │   │                              #   群组接口还没落地：单个头像一律直接用 AppAvatar，不必经这个件
 │   ├── message_bubble.dart        #   MessageBubble(message, avatar, avatarKey)：会话页那条消息，按 `MessagePayload` 的具体类型
 │                                  #     switch 分派渲染（TEXT/IMAGE/FILE/ORDER）；哪一侧对齐看 `message.fromMe`
+│                                  #   文本正文按发送方分流：非 USER 侧（Agent/系统）是 Markdown 文档，走 `gpt_markdown` 排（含 STREAMING
+│                                  #     的半截文档），用户手打的那侧仍是纯 Text——`style` 必须显式传 bodyLarge，不传会落回包自己的字号
 │   └── new_message_banner.dart    #   全局新消息横幅：叠在 MaterialApp.router.builder 里，点进对应 chat、4 秒自动收、上滑可消
 └── utils/
     ├── avatar_source.dart         # image_picker 的那道缝：`AvatarSource`（fromCamera / fromGallery）+ 默认实现，
@@ -157,6 +159,7 @@ test/app_test.dart                 # 冒烟：无 token 落登录页 / 首页会
 │                                  #   偏好落盘与读回（主题三档 + 语言，全新安装默认深色）/ 设置页两档主题两种语言 /
 │                                  #   登录页两档主题两种语言（取色全部来自主题）/
 │                                  #   AppAvatar 与 AgentAvatars 的取图与排布
+│                                  #   消息气泡的文本分流：Agent 侧进 gpt_markdown（长文档不溢出、半截代码块不漏反引号、光标跟着正文走），用户侧纯文本
 test/utils/labels_test.dart        # 失败文案在 zh/en 下各取哪句
 ```
 

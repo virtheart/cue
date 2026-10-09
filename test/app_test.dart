@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -807,6 +808,42 @@ Widget _avatarHost(Widget avatar, {Brightness brightness = Brightness.light}) =>
 Finder _insideAvatar(Finder matching) =>
     find.descendant(of: find.byType(AppAvatar), matching: matching);
 
+/// 一条文本消息：气泡的渲染用例只关心"谁发的、正文是什么、写到哪一步"，其余字段照后端契约给全。
+Message _textMessage({
+  required String senderType,
+  required String content,
+  String status = 'FINAL',
+}) => Message.fromJson({
+  'id': 'm-md',
+  'conversationId': 'conv-md',
+  'seq': 1,
+  'senderType': senderType,
+  'type': 'TEXT',
+  'content': content,
+  'status': status,
+  'createTime': '2026-10-05T09:41:00.000',
+});
+
+/// 组件级气泡宿主：真主题 + 真 l10n（气泡那行相对时间走 gen-l10n 的键），
+/// 外面套可滚容器是因为会话里那列本来就滚得动——不把"文档比一屏高"当成溢出。
+Widget _bubbleHost(List<Message> messages) => MaterialApp(
+  theme: buildAppTheme(),
+  locale: const Locale('zh'),
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(
+    body: SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final message in messages)
+            MessageBubble(message: message, avatarKey: null),
+        ],
+      ),
+    ),
+  ),
+);
+
 /// 列表自己那支转圈。`RefreshIndicator` 还带着一支自己的指示器（在 ListView 之外，
 /// 不拖就看不见），别把它当成"数据还没到"的证据。
 final Finder _listSpinner = find.descendant(
@@ -1592,6 +1629,100 @@ void main() {
     expect(find.text('换号后的会话'), findsOneWidget);
   });
 
+  // —— 消息气泡的文本口径：Agent 发回来的是 Markdown 文档，必须按 md 排；
+  //    用户手打的是纯文本，井号星号都该照原样出现 ——
+
+  testWidgets('Agent 的文本消息交给 Markdown 渲染器，自己发的那条仍是纯文本', (tester) async {
+    await tester.pumpWidget(
+      _bubbleHost([
+        _textMessage(senderType: 'AGENT', content: '## 行前清单\n先看 **航班**'),
+        _textMessage(senderType: 'USER', content: '## 我也打了两个井号'),
+      ]),
+    );
+
+    // 只有对方那条进渲染器，而且拿到的是原文（不是界面自己拆出来的碎片）。
+    final markdown = find.byType(GptMarkdown);
+    expect(markdown, findsOneWidget);
+    expect(tester.widget<GptMarkdown>(markdown).data, '## 行前清单\n先看 **航班**');
+    // 基础字号跟着气泡走：不传 style 就掉成渲染器自己的默认档，气泡会一眼看出偏小。
+    expect(
+      tester.widget<GptMarkdown>(markdown).style,
+      Theme.of(tester.element(markdown)).textTheme.bodyLarge,
+    );
+    // Markdown 语法被吃掉：界面上不该再有 `##`、`**` 这些字面量。
+    expect(find.textContaining('## 行前清单'), findsNothing);
+    expect(find.textContaining('**航班**'), findsNothing);
+    // 自己那条一个渲染器都不许有——把用户输入当文档排，井号就成了他打的井号。
+    expect(find.text('## 我也打了两个井号'), findsOneWidget);
+  });
+
+  testWidgets('Agent 的长文档（标题·列表·代码块·表格）在手机上排得下、不溢出', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400); // 360×800 逻辑像素
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _bubbleHost([
+        _textMessage(
+          senderType: 'AGENT',
+          content: '''
+### 行前清单
+
+1. 护照
+2. IC 卡
+
+| 项目 | 金额 |
+| --- | --- |
+| Skyliner 车票 | ¥1,200 |
+
+```dart
+final total = items.fold(0, (a, b) => a + b);
+```
+''',
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+
+    // 溢出与越界在这类用例里是以异常的形式冒出来的，这里要的就是"没有"。
+    expect(tester.takeException(), isNull);
+    // 文档语法被吃掉：这段是 Agent 产出的文档，不该把 `###` 和竖线当正文摆出来。
+    expect(find.textContaining('###'), findsNothing);
+    expect(find.textContaining('| 项目 |'), findsNothing);
+    // 四类块各自真落地了：标题、有序列表项、表格单元格、代码正文。
+    expect(find.textContaining('行前清单', findRichText: true), findsOneWidget);
+    expect(find.textContaining('IC 卡', findRichText: true), findsOneWidget);
+    expect(
+      find.textContaining('Skyliner 车票', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('items.fold', findRichText: true),
+      findsOneWidget,
+    );
+  });
+
+  // Agent 的回话是同一条 STREAMING 消息被反复覆盖，"半截文档"才是常态：
+  // 还没闭合的代码块也要按 Markdown 排下去，而不是等定稿才换成另一副样子。
+  testWidgets('Agent 写到一半（代码块没闭合）仍按 Markdown 排且不炸', (tester) async {
+    await tester.pumpWidget(
+      _bubbleHost([
+        _textMessage(
+          senderType: 'AGENT',
+          status: 'STREAMING',
+          content: '先看这段\n```dart\nfinal total = ',
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    // 写到一半仍要让人看见它在动：光标跟在正文末尾。
+    expect(find.textContaining('▍', findRichText: true), findsOneWidget);
+    // 代码块没闭合也不该把三个反引号原样摆到界面上。
+    expect(find.textContaining('```'), findsNothing);
+  });
+
   // 会话页顶部换成单个 AppAvatar 之后，叠放头像这条几何只剩 AgentAvatars 自己还在管
   // （群组会话是 models/agent.dart 里写明的将来态），所以直接在组件级量它，覆盖不丢。
   testWidgets('AgentAvatars 多个头像时叠放：最多露 3 个，簇宽正好包住', (tester) async {
@@ -2358,7 +2489,9 @@ void main() {
     );
 
     await tester.pumpWidget(
-      host('https://oss.example.com/system/avatars/coder.png?$fop&e=1790000000&token=AK:sigAAA'),
+      host(
+        'https://oss.example.com/system/avatars/coder.png?$fop&e=1790000000&token=AK:sigAAA',
+      ),
     );
     await tester.pumpAndSettle();
     final first = tester.widget<CachedNetworkImage>(
@@ -2369,7 +2502,9 @@ void main() {
 
     // 换一次响应=换一把签名，键必须原样不动。
     await tester.pumpWidget(
-      host('https://oss.example.com/system/avatars/coder.png?$fop&e=1790009999&token=AK:sigBBB'),
+      host(
+        'https://oss.example.com/system/avatars/coder.png?$fop&e=1790009999&token=AK:sigBBB',
+      ),
     );
     await tester.pumpAndSettle();
     final second = tester.widget<CachedNetworkImage>(
@@ -2381,7 +2516,9 @@ void main() {
     // 换了尺寸档就是另一张图：键必须跟着变，否则 1280 的原图会命中 216 的旧缓存。
     const bigger = 'imageView2%2F2%2Fw%2F1280%2Fformat%2Fwebp';
     await tester.pumpWidget(
-      host('https://oss.example.com/system/avatars/coder.png?$bigger&e=1790009999&token=AK:sigBBB'),
+      host(
+        'https://oss.example.com/system/avatars/coder.png?$bigger&e=1790009999&token=AK:sigBBB',
+      ),
     );
     await tester.pumpAndSettle();
     final third = tester.widget<CachedNetworkImage>(
@@ -2393,7 +2530,12 @@ void main() {
   testWidgets('文档类链接没有处理档时缓存键就只有对象 key', (tester) async {
     await tester.pumpWidget(
       _avatarHost(
-        AppAvatar(url: 'https://oss.example.com/users/1/a.pdf?e=1790000000&token=AK:sig', cacheKey: 'users/1/a.pdf', size: 44),
+        AppAvatar(
+          url:
+              'https://oss.example.com/users/1/a.pdf?e=1790000000&token=AK:sig',
+          cacheKey: 'users/1/a.pdf',
+          size: 44,
+        ),
       ),
     );
     await tester.pumpAndSettle();
