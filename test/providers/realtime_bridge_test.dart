@@ -257,6 +257,28 @@ void main() {
     expect(realtime.stopCalls, greaterThanOrEqualTo(1));
   });
 
+  testWidgets('清会话（登出/401）：挂着的横幅当场收掉，不残留给登录页', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(records: [_c1, _c2], room: []);
+
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+
+    final container = _containerOf(tester);
+    // 先弹一条别的会话的横幅（P1 的立足点：不弹就无从断言"收掉"）。
+    realtime.eventsController.add(_created(conversationId: 'c2', seq: 2));
+    await tester.pumpAndSettle();
+    expect(container.read(bannerProvider), isNotNull);
+
+    await container.read(sessionProvider.notifier).clear();
+    await tester.pumpAndSettle();
+
+    // 登出/401：横幅必须当场清掉，不许挂着上一条账号的摘要（≤4 秒）盖在登录页上（P1）。
+    expect(container.read(bannerProvider), isNull);
+  });
+
   testWidgets('本会话事件：appendSince 把新消息落进页面，不弹横幅', (tester) async {
     final realtime = _FakeRealtimeService();
     addTearDown(realtime.dispose);

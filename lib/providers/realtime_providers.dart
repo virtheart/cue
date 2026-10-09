@@ -98,6 +98,8 @@ class RealtimeBridge {
 
   void _onToken(String? token) {
     if (token == null || token.isEmpty) {
+      // 登出/401：横幅当场收掉——不收的话它会挂着上一条账号的摘要(≤4 秒)盖在登录页上。
+      _ref.read(bannerProvider.notifier).state = null;
       unawaited(_service.stop());
       return;
     }
