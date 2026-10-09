@@ -15,6 +15,7 @@ import 'package:palink/models/agent.dart';
 import 'package:palink/models/conversation.dart';
 import 'package:palink/models/message.dart';
 import 'package:palink/models/user.dart';
+import 'package:palink/network/http.dart';
 import 'package:palink/providers/app_providers.dart';
 import 'package:palink/providers/chat_providers.dart';
 import 'package:palink/providers/realtime_providers.dart';
@@ -81,6 +82,9 @@ class _FakeConversationApi implements ConversationApi {
 
   int listAllCalls = 0;
 
+  /// 置 true 后 `messages()` 一律抛 `Failure`——事件/对齐撞上 REST 抖动的注入点。
+  bool failMessages = false;
+
   /// 每次 `messages()` 的 sinceSeq（null = 取最近一页）。
   /// "事件增量"与"兜底轮询"是否真的发生过、用哪个游标，都从这条轨迹读。
   final List<int?> sinceSeqs = [];
@@ -103,6 +107,9 @@ class _FakeConversationApi implements ConversationApi {
     int limit = 50,
   }) async {
     sinceSeqs.add(sinceSeq);
+    if (failMessages) {
+      throw const Failure.local(FailureKind.timeout);
+    }
     return [
       for (final message in room)
         if (sinceSeq == null || message.seq > sinceSeq) message,
@@ -313,6 +320,38 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
     await tester.pumpAndSettle();
     expect(container.read(activeConversationIdProvider), isNull);
+  });
+
+  testWidgets('本会话事件撞上 REST 失败：就地吸收 Failure，不抛未捕获异常、状态不动', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(
+      records: [_c1, _c2],
+      room: [
+        _message(id: 'm1', seq: 1, senderType: 'USER', text: '你好'),
+        _message(id: 'm2', seq: 2, senderType: 'AGENT', text: '第一条回复'),
+      ],
+    );
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    await _openChat(tester);
+
+    final container = _containerOf(tester);
+    final before = container.read(chatMessagesProvider('c1')).value;
+
+    // 事件叫醒的增量拉取正好撞上 REST 抖动（超时/离线）：这一拉直接抛 Failure。
+    api.failMessages = true;
+    realtime.eventsController.add(
+      _created(conversationId: 'c1', seq: 3, digest: '这条拉不回来'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(api.sinceSeqs.last, 2); // 增量确实发出去了（失败在响应处，不是没发）
+    // fire-and-forget 的 unawaited(_appendSince(...)) 不许把 Failure 变成未捕获 async 错误。
+    expect(tester.takeException(), isNull);
+    // 那一轮补齐静默不发生，但状态原样保留：下一个事件/回前台对齐再补（自愈）。
+    expect(container.read(chatMessagesProvider('c1')).value, same(before));
+    expect(find.text('第一条回复'), findsOneWidget);
   });
 
   testWidgets('本会话事件落在空会话上：整页重取，第一条消息不丢', (tester) async {

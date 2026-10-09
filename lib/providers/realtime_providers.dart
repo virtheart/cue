@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 
+import '../network/http.dart';
 import '../realtime/realtime_event.dart';
 import '../realtime/realtime_service.dart';
 import 'app_providers.dart';
@@ -173,9 +174,13 @@ class RealtimeBridge {
       _ref.invalidate(chatMessagesProvider(conversationId));
       return;
     }
-    await _ref
-        .read(chatMessagesProvider(conversationId).notifier)
-        .appendSince(messages.last.seq);
+    try {
+      await _ref
+          .read(chatMessagesProvider(conversationId).notifier)
+          .appendSince(messages.last.seq);
+    } on Failure {
+      // REST 抖动（超时/500/离线）就地吸收：下一个事件/回前台对齐就是重试（与 refresh() 同一政策）。
+    }
   }
 
   /// 从会话列表解析横幅内容；解析不出来（列表还没有/会话不在列表里）就不弹——

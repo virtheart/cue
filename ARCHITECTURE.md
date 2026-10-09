@@ -43,6 +43,9 @@ lib/
 │                                  #     Failure.backend(code, msg) —— 后端的 msg（中文，由后端负责）
 │                                  #     Failure.local(kind) —— 无网络/超时/已取消/连不上/服务器异常/返回结构不对，
 │                                  #       这一层不写任何界面文字，句子在 arb，由 utils/labels.dart 渲染
+├── realtime/                      # 在线 WS 通道：事件只叫醒，数据永远走 REST 的 seq 游标
+│   ├── realtime_event.dart        #   事件信封与 message.created 的解析、ws 地址派生（http→ws / https→wss，尾部拼 /ws）
+│   └── realtime_service.dart      #   连接/退避重连、30 秒 ping、握手 401 出口；对上层只暴露 events/connects/unauthorized
 ├── storage/                       # 设备上的两份状态各一个文件，这两处之外不碰存储
 │   ├── token_storage.dart         #   账号态：会话 token 读写（当前介质 shared_preferences）
 │   └── settings_storage.dart      #   设备偏好：主题档 + 界面语言，各一个键；读不出来的值回产品默认（深色/zh）
@@ -135,8 +138,9 @@ lib/
 │   │                              #     多个叠放，最多露 3 个。取图与占位都在 AppAvatar，这里只管排布
 │   │                              #   两种模式盒子宽度都 = 真实簇宽，否则父级居中后视觉上会偏右
 │   │                              #   群组接口还没落地：单个头像一律直接用 AppAvatar，不必经这个件
-│   └── message_bubble.dart        #   MessageBubble(message, avatar)：会话页那条消息，按 `MessagePayload` 的具体类型
+│   ├── message_bubble.dart        #   MessageBubble(message, avatar)：会话页那条消息，按 `MessagePayload` 的具体类型
 │                                  #     switch 分派渲染（TEXT/IMAGE/FILE/ORDER）；哪一侧对齐看 `message.fromMe`
+│   └── new_message_banner.dart    #   全局新消息横幅：叠在 MaterialApp.router.builder 里，点进对应 chat、4 秒自动收、上滑可消
 └── utils/
     ├── avatar_source.dart         # image_picker 的那道缝：`AvatarSource`（fromCamera / fromGallery）+ 默认实现，
     │                              #   界面只认 `PickedImage{bytes,filename}`；测试注一个假的就能不碰相册
