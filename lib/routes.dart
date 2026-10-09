@@ -2,7 +2,6 @@ import 'package:go_router/go_router.dart';
 
 import 'pages/auth/login_page.dart';
 import 'pages/chat/chat_page.dart';
-import 'pages/cloudpc/cloudpc_list_page.dart';
 import 'pages/contacts/contacts_page.dart';
 import 'pages/conversation/conversation_list_page.dart';
 import 'pages/profile/profile_page.dart';
@@ -16,7 +15,6 @@ abstract final class RoutePath {
   static const chat = '/chat';
   static const agents = '/agents';
   static const contacts = '/contacts';
-  static const cloudPcs = '/cloud-pcs';
   static const tokens = '/tokens';
   static const profile = '/profile';
   static const settings = '/settings';
@@ -58,14 +56,6 @@ GoRouter createAppRouter({String initialLocation = RoutePath.agents}) {
               GoRoute(
                 path: RoutePath.contacts,
                 builder: (context, state) => const ContactsPage(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: RoutePath.cloudPcs,
-                builder: (context, state) => const CloudPcListPage(),
               ),
             ],
           ),

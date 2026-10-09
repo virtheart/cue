@@ -104,12 +104,6 @@ abstract class AppLocalizations {
   /// **'会话'**
   String get navChats;
 
-  /// No description provided for @navCloudPcs.
-  ///
-  /// In zh, this message translates to:
-  /// **'云电脑'**
-  String get navCloudPcs;
-
   /// No description provided for @navTokens.
   ///
   /// In zh, this message translates to:
@@ -121,12 +115,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'我的'**
   String get navProfile;
-
-  /// No description provided for @pageCloudPcs.
-  ///
-  /// In zh, this message translates to:
-  /// **'云电脑列表'**
-  String get pageCloudPcs;
 
   /// No description provided for @pageTokens.
   ///

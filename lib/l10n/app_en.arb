@@ -1,9 +1,7 @@
 {
   "navChats": "Chats",
-  "navCloudPcs": "Cloud PCs",
   "navTokens": "Tokens",
   "navProfile": "Profile",
-  "pageCloudPcs": "Cloud PC list",
   "pageTokens": "Token usage",
   "loginTitle": "Sign in to PA联界",
   "loginWelcome": "Welcome back",

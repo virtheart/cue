@@ -13,16 +13,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navChats => 'Chats';
 
   @override
-  String get navCloudPcs => 'Cloud PCs';
-
-  @override
   String get navTokens => 'Tokens';
 
   @override
   String get navProfile => 'Profile';
-
-  @override
-  String get pageCloudPcs => 'Cloud PC list';
 
   @override
   String get pageTokens => 'Token usage';

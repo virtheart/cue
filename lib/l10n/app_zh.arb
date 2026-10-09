@@ -1,9 +1,7 @@
 {
   "navChats": "会话",
-  "navCloudPcs": "云电脑",
   "navTokens": "Tokens",
   "navProfile": "我的",
-  "pageCloudPcs": "云电脑列表",
   "pageTokens": "Tokens 统计",
   "loginTitle": "登录 PA联界",
   "loginWelcome": "欢迎回来",

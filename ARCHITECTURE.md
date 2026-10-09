@@ -78,7 +78,7 @@ lib/
 │                                  #     切档/切语言都立刻写盘，默认深色 + zh（缺省值定在存储层，不在这里）
 ├── l10n/                          # app_zh.arb（模板）+ app_en.arb；app_localizations*.dart 是 gen-l10n 生成物，不手改
 ├── pages/
-│   ├── shell/home_page.dart       # GlassScaffold + GlassTabBar.bottom：五个 tab（会话 / 通讯录 / 云电脑 / Tokens / 我的），
+│   ├── shell/home_page.dart       # GlassScaffold + GlassTabBar.bottom：四个 tab（会话 / 通讯录 / Tokens / 我的），
 │   │                              #   只显示图标（不传 label，但传 semanticLabel，读屏仍会念出这一格是什么）
 │   │                              #   tab 顺序必须与 routes.dart 的 branch 顺序一致：goBranch(index) 按这一列下标跳
 │   │                              #   tab 体外包了一层 Material(transparency)：GlassScaffold 不给 Material 祖先，
@@ -118,9 +118,8 @@ lib/
 │   │                              #     成功后 invalidate chatMessagesProvider 并重取（不自己往列表里插），再等 Agent 的回话
 │   │                              #   中间对话区就是 chatMessagesProvider 那一页消息：ListView.builder(reverse) 配
 │   │                              #     MessageBubble 按类型渲染，空态一句 chatEmpty，顶部"加载更早的消息"向后翻页
-│   ├── cloudpc/cloudpc_list_page.dart # tab3 云电脑列表（占位）
-│   ├── tokens/tokens_stats_page.dart  # tab4 Tokens 统计（占位）
-│   ├── profile/profile_page.dart  # tab5 我的：进页面拉 /user/profile 显示当前用户 + 头像卡（点开换头像）+ 设置入口 + 版本号。
+│   ├── tokens/tokens_stats_page.dart  # tab3 Tokens 统计（占位）
+│   ├── profile/profile_page.dart  # tab4 我的：进页面拉 /user/profile 显示当前用户 + 头像卡（点开换头像）+ 设置入口 + 版本号。
 │   │                              #   语言和主题都不在这一页——它们都在设置页，这里只留一行入口（重复入口已删）
 │   └── profile/settings_page.dart # /settings：普通 push 路由（不在 tab 的 branch 里），带返回。语言与主题都在这一页改。三行：
 │                                  #   主题 SegmentedButton<ThemeMode> 三段、语言 SegmentedButton<Locale> 两段、退出登录描边红字。
@@ -144,7 +143,7 @@ lib/
     ├── format.dart                # 时间显示（后端 LocalDateTime → "年-月-日 时:分"）
     └── labels.dart                # describeFailure(Failure, l10n)：把 FailureKind 翻成当前语言的句子
 test/app_test.dart                 # 冒烟：无 token 落登录页 / 首页会话列表（摘要·角标·图片占位）/ 两个列表页的失败·空·转圈三态 /
-│                                  #   通讯录双 tab 与好友空态 / 五个 tab 点哪格进哪页 / 加号→菜单→75% 抽屉 /
+│                                  #   通讯录双 tab 与好友空态 / 四个 tab 点哪格进哪页 / 加号→菜单→75% 抽屉 /
 │                                  #   进会话页与返回 / 读完回首页角标掉下去 / 我的页在玻璃 tab 里渲染可点件（Material 祖先回归）/
 │                                  #   换头像那条三步链（取图→上传→写回）与它的失败·取消·重入各支 /
 │                                  #   偏好落盘与读回（主题三档 + 语言，全新安装默认深色）/ 设置页两档主题两种语言 /

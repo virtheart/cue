@@ -6,7 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../config/metrics.dart';
 import '../../l10n/app_localizations.dart';
 
-/// 底部导航容器：玻璃导航栏 + 五个 tab，第一个是会话列表（首页）。
+/// 底部导航容器：玻璃导航栏 + 四个 tab，第一个是会话列表（首页）。
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key, required this.shell});
 
@@ -30,7 +30,7 @@ class HomeShell extends ConsumerWidget {
             shell.goBranch(index, initialLocation: index == shell.currentIndex),
         tabs: [
           // 只显示图标：不传 label，但保留 semanticLabel，读屏软件仍会念出这一格是什么。
-          // 顺序与 routes.dart 的 branch 顺序一致：会话 / 通讯录 / 云电脑 / Tokens / 我的。
+          // 顺序与 routes.dart 的 branch 顺序一致：会话 / 通讯录 / Tokens / 我的。
           GlassTab(
             icon: const Icon(Icons.smart_toy_outlined),
             semanticLabel: l10n.navChats,
@@ -38,10 +38,6 @@ class HomeShell extends ConsumerWidget {
           GlassTab(
             icon: const Icon(Icons.contacts_outlined),
             semanticLabel: l10n.navContacts,
-          ),
-          GlassTab(
-            icon: const Icon(Icons.desktop_windows_outlined),
-            semanticLabel: l10n.navCloudPcs,
           ),
           GlassTab(
             icon: const Icon(Icons.donut_small_outlined),

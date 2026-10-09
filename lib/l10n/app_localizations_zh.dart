@@ -13,16 +13,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navChats => '会话';
 
   @override
-  String get navCloudPcs => '云电脑';
-
-  @override
   String get navTokens => 'Tokens';
 
   @override
   String get navProfile => '我的';
-
-  @override
-  String get pageCloudPcs => '云电脑列表';
 
   @override
   String get pageTokens => 'Tokens 统计';

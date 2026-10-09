@@ -1057,40 +1057,38 @@ void main() {
     expect(last.bottom, lessThanOrEqualTo(696));
   });
 
-  // 通讯录插在第二格之后：goBranch 的下标必须还和 routes.dart 里 branch 的顺序对齐。
+  // branch 顺序必须还和 routes.dart 里 branch 的顺序对齐（云电脑整条已随产品移除，底栏四格）。
   // 插错一格只会让两个 tab 互换，页面都还在，不点下去根本看不出来。
-  testWidgets('底部导航五个 tab 各就各位，点哪一格进哪一页', (tester) async {
+  testWidgets('底部导航四个 tab 各就各位，点哪一格进哪一页', (tester) async {
     await tester.pumpWidget(wrap(createAppRouter()));
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.smart_toy_outlined), findsWidgets);
     expect(find.byIcon(Icons.contacts_outlined), findsWidgets);
-    expect(find.byIcon(Icons.desktop_windows_outlined), findsWidgets);
     expect(find.byIcon(Icons.donut_small_outlined), findsWidgets);
     expect(find.byIcon(Icons.person_outline), findsWidgets);
-    // 五个 tab 只显示图标：不给 label，所以底栏不渲染文案；semanticLabel 五个都得在，读屏靠它念出这一格。
+    // 四个 tab 只显示图标：不给 label，所以底栏不渲染文案；semanticLabel 四个都得在，读屏靠它念出这一格。
     // 原来这两行是拿 navAgents/navContacts 的字面值去找文本，那个 key 已随首页改版删掉，
     // 现在直接读底栏的配置：标签在不在、顺序对不对（顺序即 routes.dart 的 branch 顺序）、有没有被画成文字。
     final tabBar = tester.widget<GlassTabBar>(find.byType(GlassTabBar));
     expect(tabBar.tabs.map((tab) => tab.semanticLabel).toList(), const [
       '会话',
       '通讯录',
-      '云电脑',
       'Tokens',
       '我的',
     ]);
     expect(tabBar.tabs.every((tab) => tab.label == null), isTrue);
-    expect(find.text('云电脑'), findsNothing);
+    // 挑两个"首屏不该出现"的标签名来验底栏没把文案画出来：'会话' 不能用，它是首页大标题。
+    expect(find.text('通讯录'), findsNothing);
     expect(find.text('我的'), findsNothing);
+    // 云电脑整条移除后，底栏不该再有任何一格还指向它
+    expect(find.text('云电脑'), findsNothing);
+    expect(find.byIcon(Icons.desktop_windows_outlined), findsNothing);
 
     await tester.tap(find.byIcon(Icons.contacts_outlined).last);
     await tester.pumpAndSettle();
     expect(find.text('通讯录'), findsOneWidget);
     expect(find.text('Planner'), findsOneWidget);
-
-    await tester.tap(find.byIcon(Icons.desktop_windows_outlined).last);
-    await tester.pumpAndSettle();
-    expect(find.text('云电脑列表'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.donut_small_outlined).last);
     await tester.pumpAndSettle();
@@ -1242,12 +1240,6 @@ void main() {
   });
 
   testWidgets('其余 tab 的页面可直达', (tester) async {
-    await tester.pumpWidget(
-      wrap(createAppRouter(initialLocation: RoutePath.cloudPcs)),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('云电脑列表'), findsOneWidget);
-
     await tester.pumpWidget(
       wrap(createAppRouter(initialLocation: RoutePath.tokens)),
     );
