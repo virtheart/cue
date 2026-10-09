@@ -33,10 +33,7 @@ void main() {
   test('release 缺键抛 StateError 而不是悄悄退回本地地址', () {
     final values = {'API_BASE_URL': 'http://192.168.31.181:9999'};
 
-    expect(
-      () => Env.apiBaseUrlFrom(values, release: true),
-      throwsStateError,
-    );
+    expect(() => Env.apiBaseUrlFrom(values, release: true), throwsStateError);
   });
 
   test('空串按缺键处理', () {

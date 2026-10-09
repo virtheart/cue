@@ -548,7 +548,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('收到，马上安排'), findsOneWidget);
-    expect(api.sinceSeqs.where((seq) => seq == 3).length, 1); // 事件那条 appendSince(3)
+    expect(
+      api.sinceSeqs.where((seq) => seq == 3).length,
+      1,
+    ); // 事件那条 appendSince(3)
 
     // 再过 16 秒：等待已被事件结束，兜底定时器不许再响——期间一个 messages() 都不许有
     //（数总长而不是数 seq==3：兜底真响的话它会用新的本地最大 seq，数老游标会漏）。

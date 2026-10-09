@@ -147,12 +147,11 @@ class ChatMessagesController extends AsyncNotifier<List<Message>> {
       return;
     }
     final known = latest.map((message) => message.seq).toSet();
-    final merged =
-        [
-          ...latest,
-          for (final message in more)
-            if (known.add(message.seq)) message,
-        ]..sort((a, b) => a.seq.compareTo(b.seq));
+    final merged = [
+      ...latest,
+      for (final message in more)
+        if (known.add(message.seq)) message,
+    ]..sort((a, b) => a.seq.compareTo(b.seq));
     state = AsyncData(merged);
   }
 }

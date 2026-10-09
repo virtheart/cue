@@ -147,10 +147,9 @@ void main() {
     final next = await container.read(conversationListProvider.future);
     expect(api.listAllCalls, 2);
     expect(next.map((c) => c.id), ['c2']);
-    expect(
-      container.read(conversationListProvider).value!.map((c) => c.id),
-      ['c2'],
-    );
+    expect(container.read(conversationListProvider).value!.map((c) => c.id), [
+      'c2',
+    ]);
   });
 
   test('token 不变时（loadProfile 改写 user）不重取整份列表', () async {
@@ -246,12 +245,7 @@ void main() {
         .read(conversationListProvider.notifier)
         // seq 3 < 4：迟到事件（重连补发乱序）不许把列表退回旧状态。
         .applyCreated(
-          _created(
-            conversationId: 'c1',
-            seq: 3,
-            digest: '更旧的摘要',
-            at: _t0930,
-          ),
+          _created(conversationId: 'c1', seq: 3, digest: '更旧的摘要', at: _t0930),
         );
 
     final list = container.read(conversationListProvider).value!;
@@ -293,9 +287,9 @@ void main() {
     await Future<void>.delayed(Duration.zero); // 放行 refresh 的异步链
 
     expect(api.listAllCalls, 2);
-    expect(
-      container.read(conversationListProvider).value!.map((c) => c.id),
-      ['c1', 'c2'],
-    );
+    expect(container.read(conversationListProvider).value!.map((c) => c.id), [
+      'c1',
+      'c2',
+    ]);
   });
 }
