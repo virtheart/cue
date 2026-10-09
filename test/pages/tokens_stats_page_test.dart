@@ -259,8 +259,8 @@ void main() {
   });
 
   testWidgets('缺名 Agent 行按契约回退破折号：null 与空串都画 —', (tester) async {
-    // 后端补齐不到名字（Agent 已删/查无此行）时 name 可能是 null 或空串；
-    // 契约的回退是 `—`（与 `_InfoRow`、`formatDateTime` 的空值口径同一条），不画空白。
+    // 空串那支是真会发生的：`cue_agent.name` 存了空串，后端只判 null（NAME_MISSING 补不到它）；
+    // null 那支管字段缺失/旧后端。契约回退是 `—`（与 `_InfoRow`、`formatDateTime` 同一口径），不画空白。
     final api = _FakeUsageApi(
       respond: (_) => const UsageStats(
         total: 300,

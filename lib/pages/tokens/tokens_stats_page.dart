@@ -401,7 +401,9 @@ class _AgentRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    // 后端补齐不到名字（Agent 删了/查无此行）时回退破折号，不画一片空白。
+                    // 破折号口径跟 _InfoRow/formatDateTime 同一条。join 不到 Agent 时后端自己补 `—`
+                    // （UsageServiceImpl.NAME_MISSING），所以真正会漏到这里的空值是 `cue_agent.name`
+                    // 存了空串；null 是字段缺失那一侧，两条都不许画成一片空白。
                     (agent.name == null || agent.name!.isEmpty)
                         ? '—'
                         : agent.name!,
