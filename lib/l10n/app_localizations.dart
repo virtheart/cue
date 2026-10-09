@@ -607,6 +607,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'退出登录'**
   String get settingsLogout;
+
+  /// No description provided for @bannerNewMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'新消息'**
+  String get bannerNewMessage;
 }
 
 class _AppLocalizationsDelegate

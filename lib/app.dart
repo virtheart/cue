@@ -9,6 +9,7 @@ import 'providers/app_providers.dart';
 import 'providers/realtime_providers.dart';
 import 'providers/settings_providers.dart';
 import 'routes.dart';
+import 'widgets/new_message_banner.dart';
 
 /// 应用根 Widget：挂主题、路由与语言，外加"会话在启动时该补齐什么"与实时通道的接线。
 class PalinkApp extends ConsumerStatefulWidget {
@@ -81,8 +82,29 @@ class _PalinkAppState extends ConsumerState<PalinkApp>
       // `?? ThemeMode.dark` 是没人覆盖容器时的兜底，不参与真机上的决策。
       themeMode: ref.watch(themeModeProvider),
       routerConfig: widget.router,
-      builder: (context, child) =>
-          Material(type: MaterialType.transparency, child: child!),
+      // builder 给的是"所有页面共享的那一层"（MaterialApp.router 的全局渲染面）：
+      // 横幅叠在路由视图之上；导航用本 widget 已持有的 router 实例，不再给
+      // GoRouter 配 navigatorKey——builder 已解决"从任何页面弹出"，第二个
+      // 全局 key 没有活干（方案 §0 的那条：机制要有活才加）。
+      builder: (context, child) => Material(
+        // 这一层是给玻璃件兜 Material 祖先的（GlassTabBar 的文字曾因此画调试下划线）：
+        // 叠上横幅后它继续盖整棵路由视图，两个用途都还在。
+        type: MaterialType.transparency,
+        child: Stack(
+          children: [
+            ?child,
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: NewMessageBanner(
+                onTap: (agentId) =>
+                    widget.router.push(RoutePath.chat, extra: agentId),
+              ),
+            ),
+          ],
+        ),
+      ),
       locale: ref.watch(localeProvider),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

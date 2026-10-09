@@ -274,4 +274,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLogout => 'Sign out';
+
+  @override
+  String get bannerNewMessage => 'New message';
 }

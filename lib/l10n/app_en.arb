@@ -105,5 +105,6 @@
   "themeSystem": "System",
   "themeLight": "Light",
   "themeDark": "Dark",
-  "settingsLogout": "Sign out"
+  "settingsLogout": "Sign out",
+  "bannerNewMessage": "New message"
 }

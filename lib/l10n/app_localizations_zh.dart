@@ -270,4 +270,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsLogout => '退出登录';
+
+  @override
+  String get bannerNewMessage => '新消息';
 }

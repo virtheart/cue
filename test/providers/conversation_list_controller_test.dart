@@ -215,6 +215,54 @@ void main() {
     expect(list.first.lastSeq, 5); // 字段照补
   });
 
+  test('applyCreated 重复 seq（重连补发把同一事件又唤醒一次）：未读与字段都不动', () async {
+    final api = _FakeConversationApi([_c2(), _c1()]); // c1 的 lastSeq = 4
+    final container = _container(api);
+    await container.read(conversationListProvider.future);
+
+    container
+        .read(conversationListProvider.notifier)
+        // 与 c1 的 lastSeq 相同：没有新消息，只是同一个事件又到了一次。
+        .applyCreated(
+          _created(conversationId: 'c1', seq: 4, digest: '重复叫醒的摘要'),
+        );
+
+    final list = container.read(conversationListProvider).value!;
+    expect(list.map((c) => c.id), ['c2', 'c1']); // 排序不动（11:00 本来会把它顶到最前）
+    final row = list.last;
+    expect(row.unread, 2); // 不许 +2
+    expect(row.lastSeq, 4); // 游标原地
+    expect(row.lastDigest, '旧摘要'); // 摘要不许被重复事件盖掉
+    expect(row.lastMessageAt, _t0900); // 时间不许被推后
+    expect(api.listAllCalls, 1); // 幂等守卫不触发重拉
+  });
+
+  test('applyCreated 乱序到达的更旧 seq：游标与摘要都不回退', () async {
+    final api = _FakeConversationApi([_c2(), _c1()]); // c1 的 lastSeq = 4
+    final container = _container(api);
+    await container.read(conversationListProvider.future);
+
+    container
+        .read(conversationListProvider.notifier)
+        // seq 3 < 4：迟到事件（重连补发乱序）不许把列表退回旧状态。
+        .applyCreated(
+          _created(
+            conversationId: 'c1',
+            seq: 3,
+            digest: '更旧的摘要',
+            at: _t0930,
+          ),
+        );
+
+    final list = container.read(conversationListProvider).value!;
+    expect(list.map((c) => c.id), ['c2', 'c1']);
+    final row = list.last;
+    expect(row.unread, 2); // 不许 +1
+    expect(row.lastSeq, 4); // 游标不许回退到 3
+    expect(row.lastDigest, '旧摘要');
+    expect(row.lastMessageAt, _t0900);
+  });
+
   test('applyCreated 带旧时间戳（乱序/补发）时按 lastMessageAt 落位，不乱序', () async {
     final api = _FakeConversationApi([_c2(), _c1()]);
     final container = _container(api);

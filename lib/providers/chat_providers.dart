@@ -60,6 +60,11 @@ class ConversationListController extends AsyncNotifier<List<Conversation>> {
       return;
     }
     final current = conversations[index];
+    // seq 幂等守卫：重复 seq（重连补发/多端竞态）会让未读 +2；更旧的 seq 会让
+    // lastSeq/digest 回退。同一把尺子（<=）一起挡掉——乐观 patch 只许向前走。
+    if (event.seq <= current.lastSeq) {
+      return;
+    }
     final active = ref.read(activeConversationIdProvider);
     final patched = Conversation(
       id: current.id,

@@ -104,5 +104,6 @@
   "themeSystem": "跟随系统",
   "themeLight": "浅色",
   "themeDark": "深色",
-  "settingsLogout": "退出登录"
+  "settingsLogout": "退出登录",
+  "bannerNewMessage": "新消息"
 }
