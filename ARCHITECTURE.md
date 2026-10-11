@@ -85,10 +85,10 @@ lib/
 │   │                              #   agentDetailProvider(agentId)：详情页那一份档案（GET /agent/{id}），autoDispose。
 │   │                              #     它单独关掉了 riverpod 的默认重试（`retry: (_, _) => null`）：对自有资源的 404 是终态，
 │   │                              #     而默认那套（`ProviderContainer.defaultRetry`：200ms 起翻倍、最多 10 次，每次重试还
-│   │                              #     `invalidateSelf` 把状态退回"带着错误的 loading"）会把一次 404 打成 11 次请求 ≈32 秒，
-│   │                              #     屏幕上就是"这一页没有这个智能体"和转圈交替闪。其余 provider 仍吃默认那套——列表与聊天
-│   │                              #     的失败多半是暂时的。**下一个加页面的人先问一句：我这里的失败是不是终态**；
-│   │                              #     关掉的是"失败了自己再试"，失败面上那个手动重试按钮照旧走 `ref.invalidate`
+│   │                              #     `invalidateSelf` 把状态退回"带着错误的 loading"）会把一次 404 打成 11 次请求——用例量过：
+│   │                              #     撤掉这行 calls=11、装上 calls=1，屏幕上就是"没有这个智能体"那句和转圈交替闪。其余 provider 仍吃
+│   │                              #     默认那套——列表与聊天的失败多半是暂时的。**下一个加页面的人先问一句：我这里的失败是不是终态**；
+│   │                              #     关掉的是"失败了自己再试"；非 404 那一支那个手动重试按钮照旧走 `ref.invalidate`（404 不给重试）
 │   ├── chat_providers.dart        #   conversationListProvider（首页那一格）、conversationOfAgentProvider、
 │   │                              #     chatMessagesProvider（会话页那一页消息）
 │   └── settings_providers.dart    #   设备偏好：themeModeProvider + localeProvider。
@@ -140,7 +140,9 @@ lib/
 │   ├── agent/agent_detail_page.dart # /agent-detail：只读展示性别 / 年纪 / 喜好 / 人格描述（在 ShellRoute 之外 push，同设置页）
 │   │                              #   这四个值唯一的改法是那张授权卡，这一页给一个编辑入口就是给它开旁路——所以页面上找不到表单；
 │   │                              #     三个标量行恒在、"没有"的值出 `—`（年纪 null 不是 0，0 是个真值），人格描述空白/缺失时整块不出现；
-│   │                              #     取不到就一句"这一页没有这个智能体"+一个手动重试，只发一次请求（见 agentDetailProvider 那条）
+│   │                              #     404（不存在 / 已删 / 不在你名下，后端一律收成 404）只出 agentDetailNotFound 那句"没有这个智能体：
+│   │                              #     它可能已被删除，或不在你名下。"，不再给重试——终态没什么可再取的；其余失败走 describeFailure，
+│   │                              #     那一支带一个手动重试（`ref.invalidate`）。这一族失败不自己重试，一次只发一个请求（见 agentDetailProvider 那条）
 │   │                              #   进入口没接（③ 的"点头像进详情"负责）：今天从 app 里点不到，只有路由直推能进这一页
 │   ├── tokens/tokens_stats_page.dart  # tab3 Tokens 统计：GET /usage/tokens?range=today|7d|all 取聚合，
 │   │                              #   范围胶囊切换 + 总量卡（输入/输出比例条）+ 调用/缓存小卡 + 按 Agent 拆分行
