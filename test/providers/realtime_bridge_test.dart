@@ -211,11 +211,13 @@ Message _authCard({
 });
 
 /// 服务端那侧发出来的 `message.updated` 信封（走桥里的真实解析路径）。
+/// [content] 是后端契约被破坏的注入点：喂非 JSON 对象的正文。
 RealtimeEvent _updated({
   required String conversationId,
   required String messageId,
   required String status,
   int seq = 8,
+  String? content,
 }) => RealtimeEvent(
   type: MessageUpdatedEvent.eventType,
   data: {
@@ -223,7 +225,7 @@ RealtimeEvent _updated({
     'messageId': messageId,
     'seq': seq,
     'type': 'AUTHORIZATION',
-    'content': _authContent(status),
+    'content': content ?? _authContent(status),
     'updatedAt': 1759999999999,
   },
 );
@@ -782,5 +784,43 @@ void main() {
 
     // applyUpdated 返回 false ⇒ 桥按"需要重取增量"办：本地最大 seq 2 那一拉必须真的发生。
     expect(api.sinceSeqs, [null, 2]);
+  });
+
+  testWidgets('坏 content 的 message.updated：桥接住 FormatException，走重取那一支', (
+    tester,
+  ) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(
+      records: [_c1, _c2],
+      room: [
+        _message(id: 'm1', seq: 1, senderType: 'USER', text: '改下我的年纪'),
+        _authCard(id: 'card-1', seq: 2, status: 'PENDING'),
+      ],
+    );
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    await _openChat(tester);
+    expect(api.sinceSeqs, [null]); // 只有首拉
+
+    // 后端契约被破坏（content 不是 JSON 对象）：replaceAuthContent 严格抛出，
+    // 桥必须接住并走与 applied==false 同一支——行为上等于"这一页没变，去拉一次增量"。
+    realtime.eventsController.add(
+      _updated(
+        conversationId: 'c1',
+        messageId: 'card-1',
+        status: 'ALLOWED',
+        content: 'not-a-json-object',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 不许掉进 zone 错误日志（没接住时这里是未捕获的 FormatException）。
+    expect(tester.takeException(), isNull);
+    // 走的是重取那一支：本地最大 seq 2 那一拉真的发生，且只此一次。
+    expect(api.sinceSeqs, [null, 2]);
+    // 这一页原样保留：事件带的坏真相没被当成"改好了"。
+    expect(find.text('同意'), findsOneWidget);
+    expect(find.text('已同意'), findsNothing);
   });
 }

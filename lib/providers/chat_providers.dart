@@ -178,8 +178,8 @@ class ChatMessagesController extends AsyncNotifier<List<Message>> {
     if (at < 0) {
       return false;
     }
-    // 解不开的新 content 在这里抛：这一页原样保留，调用方重试即可，
-    // 不许把"没改成"写成"改好了"。
+    // 解不开的新 content 在这里抛：这一页原样保留，桥接住后与"这条不在页上"
+    // 同一支去重取增量，不许把"没改成"写成"改好了"。
     final patched = Message.replaceAuthContent(
       current[at],
       type: event.type,

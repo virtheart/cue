@@ -130,9 +130,17 @@ class RealtimeBridge {
     if (updated != null) {
       // 只改当前开着的那一页。人不在那个会话上时什么都不做：回来按 sinceSeq 拉增量自然会拿到。
       if (updated.conversationId == _ref.read(activeConversationIdProvider)) {
-        final applied = _ref
-            .read(chatMessagesProvider(updated.conversationId).notifier)
-            .applyUpdated(updated);
+        bool applied;
+        try {
+          applied = _ref
+              .read(chatMessagesProvider(updated.conversationId).notifier)
+              .applyUpdated(updated);
+        } on FormatException {
+          // content 坏掉 = 后端契约被破坏：严格抛出是有意的（不许把"没改成"
+          // 演成"改好了"），但这里必须接住——落进与 applied==false 同一支去重取增量，
+          // 而不是让这条更新掉进没人读的 zone 错误日志。
+          applied = false;
+        }
         if (!applied) {
           // 这一页还没有那条消息：当"需要重取增量"办，别悄悄丢掉这次更新。
           unawaited(_appendSince(updated.conversationId));

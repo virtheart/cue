@@ -100,7 +100,8 @@ class MessageUpdatedEvent {
   final String conversationId;
   final String messageId;
 
-  /// 那条消息的 seq：端上判断要不要重取整页用。
+  /// 那条消息的 seq：契约镜像（对齐后端冻结字段），端上暂未消费——
+  /// 重取判据用的是页面本地最大 seq（见 realtime_providers.dart 的 _appendSince）。
   final int seq;
 
   /// 消息展示类型，与创建时同一个值。
