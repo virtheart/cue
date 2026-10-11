@@ -58,25 +58,37 @@ lib/
 │   ├── file_api.dart              #   POST /file/upload（multipart）→ FileVO；上传只拿 key，业务字段存 key 不存 URL
 │   ├── conversation_api.dart      #   GET /conversation/page、POST /conversation（幂等开单聊）、
 │   │                              #   GET/POST /conversation/{id}/messages、PUT /conversation/{id}/read
-│   └── agent_api.dart             #   GET  /agent/page：一页取满 100（= 后端 PageLimit.MAX_SIZE），按 total 续翻，
-│                                  #     对上层只暴露"本人整份列表"。翻页是接口形状，不是让界面去处理的交互
+│   ├── agent_api.dart             #   GET  /agent/page：一页取满 100（= 后端 PageLimit.MAX_SIZE），按 total 续翻，
+│   │                              #     对上层只暴露"本人整份列表"。翻页是接口形状，不是让界面去处理的交互
+│   └── confirm_api.dart           #   POST /agent/confirm `{toolCallId, confirmed}`：授权卡上那两个按钮的落点。
+│                                  #     语义是决策不是发消息，所以不复用 conversation_api 的 send；同一张卡重复提交后端按幂等处理
 ├── models/                        # 响应模型，字段名与后端 VO/实体一致；请求体不建 DTO 文件，由 api 方法参数直接拼 body
 │   ├── user.dart                  #   只建模界面要显示的字段（id/username/nickname/avatar+avatarKey/email/phone/lastLoginTime）
 │   ├── login_vo.dart              #   LoginVO{token, user}
 │   ├── file_vo.dart               #   FileVO{key,size,width,height,contentType}：没有 url——桶私有，上传只回 key
 │   ├── conversation.dart          #   会话行：id/agentId/lastSeq/unread/agentName/agentAvatar+agentAvatarKey/lastDigest/lastType/lastMessageAt
-│   ├── message.dart               #   消息：按 type 分 TEXT/IMAGE/FILE/ORDER，渲染由类型驱动
+│   ├── message.dart               #   消息：按 type 分 TEXT/IMAGE/FILE/ORDER/AUTHORIZATION，渲染由类型驱动
+│   │                              #   AUTHORIZATION（授权卡）解成 {toolCallId, toolName, title, status, fields}：
+│   │                              #     status 只有 PENDING/ALLOWED/DENIED/EXPIRED，认不出的按已作废渲染（宁可少一对按钮，
+│   │                              #     也不让用户去点一次已经作废的确认）；定局只由 replaceAuthContent 用整份新 content 重建那一条
 │   └── agent.dart                 #   GET /agent/page 的 records：id/name/avatar+avatarKey→avatars/avatarKeys/systemPrompt/status/create+updateTime，
 │                                  #     isGroup = 头像多于一个，lastActiveAt 给列表右侧的相对时间
 ├── providers/
 │   ├── app_providers.dart         #   httpProvider、authApiProvider、userApiProvider、agentApiProvider、
-│   │                              #   conversationApiProvider、fileApiProvider、avatarSourceProvider（取图的 image_picker 缝）、
+│   │                              #   conversationApiProvider、confirmApiProvider、fileApiProvider、avatarSourceProvider（取图的 image_picker 缝）、
 │   │                              #   messageSoundProvider（新消息提示音的缝）、
 │   │                              #   storedTokenProvider、appVersionProvider
 │   │                              #   SessionNotifier + sessionProvider：token 与当前用户的全局状态，登录/拉资料/清会话都在这
 │   │                              #   appVersionProvider 用 package_info_plus 取"版本+构建号"
 │   ├── agent_providers.dart       #   agentListProvider：本人智能体列表。更新走下拉刷新重取整份；
 │   │                              #     有新消息要实时到达是"推送通道"那一层的事，与这里分页取全无关
+│   │                              #   agentDetailProvider(agentId)：详情页那一份档案（GET /agent/{id}），autoDispose。
+│   │                              #     它单独关掉了 riverpod 的默认重试（`retry: (_, _) => null`）：对自有资源的 404 是终态，
+│   │                              #     而默认那套（`ProviderContainer.defaultRetry`：200ms 起翻倍、最多 10 次，每次重试还
+│   │                              #     `invalidateSelf` 把状态退回"带着错误的 loading"）会把一次 404 打成 11 次请求 ≈32 秒，
+│   │                              #     屏幕上就是"这一页没有这个智能体"和转圈交替闪。其余 provider 仍吃默认那套——列表与聊天
+│   │                              #     的失败多半是暂时的。**下一个加页面的人先问一句：我这里的失败是不是终态**；
+│   │                              #     关掉的是"失败了自己再试"，失败面上那个手动重试按钮照旧走 `ref.invalidate`
 │   ├── chat_providers.dart        #   conversationListProvider（首页那一格）、conversationOfAgentProvider、
 │   │                              #     chatMessagesProvider（会话页那一页消息）
 │   └── settings_providers.dart    #   设备偏好：themeModeProvider + localeProvider。
@@ -125,6 +137,11 @@ lib/
 │   │                              #   中间对话区就是 chatMessagesProvider 那一页消息：ListView.builder(reverse) 配
 │   │                              #     MessageBubble 按类型渲染；两侧各取一份头像与名称（对方取 open 回来的会话字段，
 │   │                              #     自己取会话里那份资料），空态一句 chatEmpty，顶部"加载更早的消息"向后翻页
+│   ├── agent/agent_detail_page.dart # /agent-detail：只读展示性别 / 年纪 / 喜好 / 人格描述（在 ShellRoute 之外 push，同设置页）
+│   │                              #   这四个值唯一的改法是那张授权卡，这一页给一个编辑入口就是给它开旁路——所以页面上找不到表单；
+│   │                              #     三个标量行恒在、"没有"的值出 `—`（年纪 null 不是 0，0 是个真值），人格描述空白/缺失时整块不出现；
+│   │                              #     取不到就一句"这一页没有这个智能体"+一个手动重试，只发一次请求（见 agentDetailProvider 那条）
+│   │                              #   进入口没接（③ 的"点头像进详情"负责）：今天从 app 里点不到，只有路由直推能进这一页
 │   ├── tokens/tokens_stats_page.dart  # tab3 Tokens 统计：GET /usage/tokens?range=today|7d|all 取聚合，
 │   │                              #   范围胶囊切换 + 总量卡（输入/输出比例条）+ 调用/缓存小卡 + 按 Agent 拆分行
 │   │                              #   （点一行进该 Agent 的会话，extra 带 agentId）；数字口径只有 formatTokens 一份
@@ -151,7 +168,7 @@ lib/
 │   │                              #   两种模式盒子宽度都 = 真实簇宽，否则父级居中后视觉上会偏右
 │   │                              #   群组接口还没落地：单个头像一律直接用 AppAvatar，不必经这个件
 │   ├── message_bubble.dart        #   MessageBubble(message, avatar, avatarKey, senderName)：会话页那条消息，按 `MessagePayload`
-│                                  #     的具体类型 switch 分派渲染（TEXT/IMAGE/FILE/ORDER）；哪一侧对齐看 `message.fromMe`
+│                                  #     的具体类型 switch 分派渲染（TEXT/IMAGE/FILE/ORDER/AUTHORIZATION）；哪一侧对齐看 `message.fromMe`
 │                                  #   版式：一行占整宽，左右各剪掉一个头像列（28+8，两侧对称——对面不画头像也留位），中间内容列
 │                                  #     默认撑满；头像与名称同一行（顶对齐），内容列排在它们下面
 │                                  #   文本正文按发送方分流：非 USER 侧（Agent/系统）是 Markdown 文档，走 `gpt_markdown` 排（含 STREAMING
@@ -180,7 +197,7 @@ test/utils/labels_test.dart        # 失败文案在 zh/en 下各取哪句
 
 "有消息就更新"由三层各司其职，别把职责搅在一起：
 
-1. **在线 WS（事件只叫醒）**：登录后连后端 `/ws`，地址从 `Env.apiBaseUrl` 派生（`http→ws`、`https→wss`，尾部规范化后拼 `/ws`），不落第二份地址配置；头 `Authorization` 是 token 原值（**没有 Bearer**，与 `network/http.dart` 同口径）。断线 1s/2s/4s/8s/16s/30s… 退避重连；连上后每 30 秒发字面量 `{"v":1,"type":"ping"}`，`pong` 只当活标记、不进事件流；握手 401（按完整文本 `HTTP status code: 401` 判定）不重连，停服务并走既有登出（`sessionProvider.clear()` → 回 `/login`）。事件信封是后端冻结契约，客户端不许猜：`{"v":1,"type":…,"data":{…}}`；`message.created` 的 `data` 七字段 `conversationId/seq/agentId(可为显式 null)/senderType/type/digest/lastMessageAt(epoch 毫秒)`；解析层不筛 type，**未知 type 一律忽略**（后端加新事件时老客户端不炸）。
+1. **在线 WS（事件只叫醒）**：登录后连后端 `/ws`，地址从 `Env.apiBaseUrl` 派生（`http→ws`、`https→wss`，尾部规范化后拼 `/ws`），不落第二份地址配置；头 `Authorization` 是 token 原值（**没有 Bearer**，与 `network/http.dart` 同口径）。断线 1s/2s/4s/8s/16s/30s… 退避重连；连上后每 30 秒发字面量 `{"v":1,"type":"ping"}`，`pong` 只当活标记、不进事件流；握手 401（按完整文本 `HTTP status code: 401` 判定）不重连，停服务并走既有登出（`sessionProvider.clear()` → 回 `/login`）。事件信封是后端冻结契约，客户端不许猜：`{"v":1,"type":…,"data":{…}}`；`message.created` 的 `data` 七字段 `conversationId/seq/agentId(可为显式 null)/senderType/type/digest/lastMessageAt(epoch 毫秒)`；`message.updated` 的 `data` 是 `conversationId/messageId/seq/type/content/updatedAt(epoch 毫秒)`——它改的是**一条已存在的消息**（授权卡定局），带**整份**新 content，端上按 `messageId` 用 `Message.replaceAuthContent` 整体替换那一条、不做字段合并（content 解不开就抛，由 bridge 接住退回"去取增量"，不悄悄落回 unknown；`seq` 是契约镜像、端上暂未消费，重取判据仍看页面本地最大 seq）。这条事件一行都不碰会话行，所以列表的排序与摘要都不动。解析层不筛 type，**未知 type 一律忽略**（后端加新事件时老客户端不炸）。
 2. **离线厂商推送唤醒（⑤，未做）**：App 不在线时由推送把人叫醒，醒来做的事与第 3 层相同。接上它之前，离线期间的消息靠下一次上线补。
 3. **上线拉取**：连接成功（`connects` 增长，首连由列表首拉天然覆盖）、断线重连成功、回前台（`resumed`）各对齐一次——列表整拉 + 正在看的会话按本地最大 seq `appendSince`。
 
