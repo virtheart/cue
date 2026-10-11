@@ -153,8 +153,11 @@ void main() {
     await tester.tap(find.text('同意'));
     await tester.pumpAndSettle();
 
-    // 呈现的是 describeFailure 那句话（后端 msg 原样可用），不是被吞掉的静默。
-    expect(find.text('服务器在忙'), findsOneWidget);
+    // 与会话页发消息失败同一个形状：前缀说清是"决策"这件事没成，后面才是 describeFailure
+    // 那句话（后端 msg 原样可用）。只给原因不行——会话里几种卡混排，用户认不出是自己刚点的
+    // 那一下失败了。断言整串在前缀里，而不是"两句都在"。
+    expect(find.text('决策失败：服务器在忙'), findsOneWidget);
+    expect(find.text('服务器在忙'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(
       _buttons(tester).every((button) => button.onPressed != null),

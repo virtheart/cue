@@ -321,6 +321,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get confirmExpired => 'Expired, not applied';
 
   @override
+  String get confirmDecisionFailed => 'Decision failed';
+
+  @override
   String get msgAuthorization => 'Waiting for your confirmation';
 
   @override

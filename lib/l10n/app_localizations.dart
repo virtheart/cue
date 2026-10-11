@@ -692,6 +692,12 @@ abstract class AppLocalizations {
   /// **'已过期，未执行'**
   String get confirmExpired;
 
+  /// No description provided for @confirmDecisionFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'决策失败'**
+  String get confirmDecisionFailed;
+
   /// No description provided for @msgAuthorization.
   ///
   /// In zh, this message translates to:

@@ -23,8 +23,10 @@ final agentListProvider = FutureProvider<List<Agent>>(
 /// 打成 11 次请求，而且每次重试都 `invalidateSelf` 把状态退回"带着错误的 loading"，
 /// 屏幕上就是"这一页没有这个智能体"和转圈交替闪半分钟（用例钉住次数：只发一次）。
 /// 别的 provider 不动——列表与聊天的失败多半是暂时的，那套默认值在那儿是对的。
-/// 失败面上那个重试按钮照旧：它走 `ref.invalidate`，点一次再取一次；
-/// 这里关掉的是"失败了它自己再试"，手动那一下本来就是有意为之。
+/// 失败面分两支（见 `agent_detail_page.dart` 里 `if (!notFound)` 那一句）：404 是终态，只给
+/// "这一页没有这个智能体"那句话、不给按钮——重试对一个已经判了终态的 404 没有意义；其余失败才
+/// 给"点一次再取一次"那个按钮，它走 `ref.invalidate`。这里关掉的是"失败了它自己再试"，
+/// 手动那一下本来就是有意为之。
 final agentDetailProvider = FutureProvider.family.autoDispose<Agent, int>(
   (ref, agentId) => ref.watch(agentApiProvider).detail(agentId),
   retry: (_, _) => null,

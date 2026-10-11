@@ -120,6 +120,7 @@
   "confirmApproved": "Approved",
   "confirmDenied": "Denied",
   "confirmExpired": "Expired, not applied",
+  "confirmDecisionFailed": "Decision failed",
   "msgAuthorization": "Waiting for your confirmation",
   "agentDetailTitle": "Agent profile",
   "agentDetailGender": "Gender",

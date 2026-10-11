@@ -316,6 +316,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confirmExpired => '已过期，未执行';
 
   @override
+  String get confirmDecisionFailed => '决策失败';
+
+  @override
   String get msgAuthorization => '等待你的确认';
 
   @override

@@ -297,6 +297,13 @@ class _FileBody extends StatelessWidget {
   }
 }
 
+/// 订单卡：标题 + 状态徽章 + 明细行 + 合计 + 一个动作。
+///
+/// 宽度不写魔数：可用宽就是文件头那条减法的结果（屏宽 − 2×(页面留白 + 头像列 + 气泡内边距)）。
+/// 气泡内容列是 `width: double.infinity`，递到这里的约束已经是那个数的 tight，
+/// 卡片继承它就够了——与授权卡同一口径（Task 12 立的"卡片不另加 minWidth"）。
+/// 原先那句 `BoxConstraints(minWidth: 240)` 是 360 宽下这条减法的结果本身：宽屏时不生效，
+/// 窄屏时被父层 maxWidth 夹掉，两头都不承重，留着只会让下一个人以为这张卡最少要 240。
 class _OrderBody extends StatelessWidget {
   const _OrderBody({required this.payload});
 
@@ -306,79 +313,70 @@ class _OrderBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 240),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                payload.title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (payload.status.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(payload.status, style: theme.textTheme.labelSmall),
+              ),
+          ],
+        ),
+        if (payload.items.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (final item in payload.items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(item.name, style: theme.textTheme.bodySmall),
+                  ),
+                  Text(item.price, style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ),
+          const Divider(height: 16),
+        ],
+        if (payload.amount.isNotEmpty)
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  payload.title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+              Text(l10n.orderTotal, style: theme.textTheme.bodySmall),
+              const SizedBox(width: 6),
+              Text(
+                payload.amount,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.primary,
                 ),
               ),
-              if (payload.status.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    payload.status,
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ),
             ],
           ),
-          if (payload.items.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            for (final item in payload.items)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(item.name, style: theme.textTheme.bodySmall),
-                    ),
-                    Text(item.price, style: theme.textTheme.bodySmall),
-                  ],
-                ),
-              ),
-            const Divider(height: 16),
-          ],
-          if (payload.amount.isNotEmpty)
-            Row(
-              children: [
-                Text(l10n.orderTotal, style: theme.textTheme.bodySmall),
-                const SizedBox(width: 6),
-                Text(
-                  payload.amount,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ],
-            ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton.tonal(
-              onPressed: () => _notWired(context),
-              child: Text(l10n.orderAction),
-            ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.tonal(
+            onPressed: () => _notWired(context),
+            child: Text(l10n.orderAction),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -420,15 +418,18 @@ class _AuthorizationBodyState extends ConsumerState<_AuthorizationBody> {
       if (!mounted) {
         return;
       }
-      // 与会话页发消息失败同一条路：SnackBar 报 describeFailure 那句话，然后退回可点。
-      // 不新造文案，也就不存在"en 那份漏了"的可能。
+      // 与会话页发消息失败那条路同一个形状（`chat_page.dart` 的
+      // `'${chatSendFailed}：${describeFailure}'`）：前缀说清是"决策"这件事没成，后面才是原因。
+      // 只给原因不行——会话里同时挂着图文、文件、订单好几种卡，光一句"网络连接失败"
+      // 用户认不出是自己刚点的那一下失败了。
       setState(() => _busy = false);
+      final l10n = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
             content: Text(
-              describeFailure(failure, AppLocalizations.of(context)!),
+              '${l10n.confirmDecisionFailed}：${describeFailure(failure, l10n)}',
             ),
           ),
         );
