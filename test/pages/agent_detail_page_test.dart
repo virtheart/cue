@@ -17,6 +17,7 @@ import 'package:palink/routes.dart';
 // 规则出处：spec §5 + task-13-addenda §1/§2/§5。
 
 Agent _agent({
+  String name = '小联',
   String? gender = 'FEMALE',
   int? age = 25,
   String? likes = '手冲咖啡,深夜写代码',
@@ -24,7 +25,7 @@ Agent _agent({
   String status = 'RUNNING',
 }) => Agent(
   id: 1,
-  name: '小联',
+  name: name,
   avatars: const [],
   avatarKeys: const [],
   status: status,
@@ -39,10 +40,9 @@ class _FakeAgentApi implements AgentApi {
   Completer<Agent>? hang;
 
   /// 非 null 且 [failuresRemaining] > 0 时 `detail` 抛这个：注入 404（后端错误）
-  /// 或断网（本地错误）。计数是必须的：riverpod 对失败的 provider 有自动重试
-  /// （`ProviderContainer.defaultRetry`，200ms 起封顶 10 次），"永远失败"会被
-  /// pumpAndSettle 推成十几次请求——照 Tokens 页替身的先例给一个大数，
-  /// 钉的是"重试推到尽头后失败态仍留在屏上"。
+  /// 或断网（本地错误）。计数仍然要：这一族的自动重试被 `agentDetailProvider` 显式关掉
+  /// （终态 404 只发一次，有用例数这个次数），失败面上那个重试按钮是手动 `invalidate` 重取，
+  /// 闸门放掉（置 0）它才取得回来。哪天有人把 retry 改回默认，那条计数用例会红成 11 次。
   Object? failure;
   int failuresRemaining = 0;
 
@@ -121,6 +121,23 @@ void main() {
     expect(find.textContaining('话少'), findsOneWidget);
   });
 
+  testWidgets('喜好串带空白与空项：trim、丢空——与后端 PersonaPrompt.likesOf 同一口径', (
+    tester,
+  ) async {
+    // 库里存的可能是这种脏串（手输、逗号后带空格）。addenda §2 要的是端上照后端同一个切法：
+    // 按逗号切 → 每项 trim → 丢空。撤掉 trim 或那个空项守卫，这一条要红。
+    await _pump(tester, _agent(likes: ' 手冲咖啡 ,, 深夜写代码,'));
+
+    expect(find.text('手冲咖啡'), findsOneWidget);
+    expect(find.text('深夜写代码'), findsOneWidget);
+    expect(find.text(' 手冲咖啡'), findsNothing);
+    // 那颗 ' ' 与结尾的空串不该变成第三、第四颗空气泡：胶囊行里只有两条文本。
+    expect(
+      find.descendant(of: find.byType(Wrap), matching: find.byType(Text)),
+      findsNWidgets(2),
+    );
+  });
+
   testWidgets('年纪 0 是一个真值：显示"0 岁"，不折成破折号', (tester) async {
     // 后端 Task 2 为 age=0 单独补过用例（写 0 是设了年纪，不是没设）。
     await _pump(tester, _agent(age: 0, gender: 'MALE', likes: '跑步'));
@@ -146,6 +163,36 @@ void main() {
     expect(find.text('0'), findsNothing);
     // 人格空白/缺失 → 整块不出现，连标题都不留。
     expect(find.text('人格描述'), findsNothing);
+  });
+
+  testWidgets('运行中之外那三个状态词各有译名，不照抄内部码', (tester) async {
+    // 文案表里有四行，只测到一行就等于另外三行没接上（addenda §3：头部要有状态）。
+    for (final (code, label) in const [
+      ('CREATED', '已创建'),
+      ('SUSPENDED', '已挂起'),
+      ('BANNED', '已封禁'),
+    ]) {
+      await _pump(tester, _agent(status: code));
+      expect(find.text(label), findsOneWidget, reason: code);
+      expect(find.text(code), findsNothing, reason: code);
+    }
+  });
+
+  testWidgets('枚举里没有的 status 画破折号，不把它照抄给用户看', (tester) async {
+    // 后端加态而端上没跟上时宁可说"不知道"。其余三行都有值 ⇒ 屏上只有徽章这一个破折号。
+    await _pump(tester, _agent(status: 'ARCHIVED'));
+
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('ARCHIVED'), findsNothing);
+  });
+
+  testWidgets('名字是空串：标题位画破折号，不是一片空白', (tester) async {
+    // `Agent.fromJson` 把缺 name 键折成 ''（`json['name'] as String? ?? ''`），
+    // 这一条钉的就是那个 '' 落到屏上的样子。
+    await _pump(tester, _agent(name: ''));
+
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('小联'), findsNothing);
   });
 
   testWidgets('人格描述只有空白时整块不出现', (tester) async {
@@ -188,8 +235,23 @@ void main() {
     expect(find.textContaining('没有这个智能体'), findsOneWidget);
     expect(find.text('网络连接失败，请稍后重试'), findsNothing);
     expect(find.text('智能体不存在'), findsNothing);
-    // 重试对 404 没有意义：同一请求只会再 404。
+    // 重试对 404 没有意义：这一族的自动重试是关掉的（见下一条数请求次数）。
     expect(find.text('重试'), findsNothing);
+  });
+
+  testWidgets('404 只发一次请求：这一族的默认重试确实关掉了', (tester) async {
+    // riverpod 的默认重试（ProviderContainer.defaultRetry：200ms 起翻倍、最多 10 次）会把这一条
+    // 打成 11 次请求、约半分钟；每次重试还 invalidateSelf，把状态退回"带着错误的 loading"，
+    // 于是"这一页没有这个智能体"和转圈交替闪。上一条 404 用例把所有计时器跑到尽头，
+    // 只看得见终态、看不见这段闪 ⇒ 这一条数请求次数。
+    final api = _FakeAgentApi(_agent())
+      ..failure = const Failure.backend(404, '智能体不存在')
+      ..failuresRemaining = 100;
+    await _pumpWithApi(tester, api);
+    await tester.pumpAndSettle();
+
+    expect(api.detailCalls.length, 1);
+    expect(find.textContaining('没有这个智能体'), findsOneWidget);
   });
 
   testWidgets('网络失败显示 describeFailure 那句，并给重试', (tester) async {

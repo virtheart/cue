@@ -325,8 +325,10 @@ class _Card extends StatelessWidget {
 
 /// 取数失败的面。404 与连接失败是两件事，句子也必须是两句（addenda §1）：
 /// 不存在 / 已删除 / 属于别人在后端一律收成 404，那是"这一页没有这条档案"，
-/// 把它说成"网络不佳请重试"是三类不同的事被揉成一句假话；反过来说重试对 404
-/// 也没有意义，同一请求只会再 404 一次，所以那一支不给重试。
+/// 把它说成"网络不佳请重试"是三类不同的事被揉成一句假话。这一支也不给重试按钮——
+/// 404 是终态，`agentDetailProvider` 那一族为此显式关掉了 riverpod 的默认重试
+/// （不关就是 11 次请求，且每次重试把这个 provider invalidateSelf 打回 loading，
+/// 这句话会和转圈交替闪半分钟）。
 class _LoadFailed extends ConsumerWidget {
   const _LoadFailed({required this.agentId, required this.error});
 
