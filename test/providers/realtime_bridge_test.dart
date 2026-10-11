@@ -63,6 +63,9 @@ class _FakeRealtimeService implements RealtimeService {
 class _FakeAgentApi implements AgentApi {
   @override
   Future<List<Agent>> listAll() async => const [];
+
+  @override
+  Future<Agent> detail(int id) async => throw UnsupportedError('桥不碰详情');
 }
 
 /// 提示音假件：只数响了几声。真件要过平台通道（SoundPool），widget 测试里没有插件注册；

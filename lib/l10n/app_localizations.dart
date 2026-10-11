@@ -697,6 +697,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'等待你的确认'**
   String get msgAuthorization;
+
+  /// No description provided for @agentDetailTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'智能体档案'**
+  String get agentDetailTitle;
+
+  /// No description provided for @agentDetailGender.
+  ///
+  /// In zh, this message translates to:
+  /// **'性别'**
+  String get agentDetailGender;
+
+  /// No description provided for @agentDetailGenderMale.
+  ///
+  /// In zh, this message translates to:
+  /// **'男'**
+  String get agentDetailGenderMale;
+
+  /// No description provided for @agentDetailGenderFemale.
+  ///
+  /// In zh, this message translates to:
+  /// **'女'**
+  String get agentDetailGenderFemale;
+
+  /// No description provided for @agentDetailAge.
+  ///
+  /// In zh, this message translates to:
+  /// **'年纪'**
+  String get agentDetailAge;
+
+  /// No description provided for @agentDetailAgeSuffix.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 岁'**
+  String agentDetailAgeSuffix(int n);
+
+  /// No description provided for @agentDetailLikes.
+  ///
+  /// In zh, this message translates to:
+  /// **'喜好'**
+  String get agentDetailLikes;
+
+  /// No description provided for @agentDetailPersona.
+  ///
+  /// In zh, this message translates to:
+  /// **'人格描述'**
+  String get agentDetailPersona;
+
+  /// No description provided for @agentDetailNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有这个智能体：它可能已被删除，或不在你名下。'**
+  String get agentDetailNotFound;
+
+  /// No description provided for @agentDetailLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'档案加载失败，点击重试'**
+  String get agentDetailLoadFailed;
+
+  /// No description provided for @agentDetailStatusCreated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已创建'**
+  String get agentDetailStatusCreated;
+
+  /// No description provided for @agentDetailStatusRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行中'**
+  String get agentDetailStatusRunning;
+
+  /// No description provided for @agentDetailStatusSuspended.
+  ///
+  /// In zh, this message translates to:
+  /// **'已挂起'**
+  String get agentDetailStatusSuspended;
+
+  /// No description provided for @agentDetailStatusBanned.
+  ///
+  /// In zh, this message translates to:
+  /// **'已封禁'**
+  String get agentDetailStatusBanned;
 }
 
 class _AppLocalizationsDelegate

@@ -317,4 +317,48 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get msgAuthorization => '等待你的确认';
+
+  @override
+  String get agentDetailTitle => '智能体档案';
+
+  @override
+  String get agentDetailGender => '性别';
+
+  @override
+  String get agentDetailGenderMale => '男';
+
+  @override
+  String get agentDetailGenderFemale => '女';
+
+  @override
+  String get agentDetailAge => '年纪';
+
+  @override
+  String agentDetailAgeSuffix(int n) {
+    return '$n 岁';
+  }
+
+  @override
+  String get agentDetailLikes => '喜好';
+
+  @override
+  String get agentDetailPersona => '人格描述';
+
+  @override
+  String get agentDetailNotFound => '没有这个智能体：它可能已被删除，或不在你名下。';
+
+  @override
+  String get agentDetailLoadFailed => '档案加载失败，点击重试';
+
+  @override
+  String get agentDetailStatusCreated => '已创建';
+
+  @override
+  String get agentDetailStatusRunning => '运行中';
+
+  @override
+  String get agentDetailStatusSuspended => '已挂起';
+
+  @override
+  String get agentDetailStatusBanned => '已封禁';
 }

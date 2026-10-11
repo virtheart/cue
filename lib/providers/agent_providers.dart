@@ -11,3 +11,11 @@ import 'app_providers.dart';
 final agentListProvider = FutureProvider<List<Agent>>(
   (ref) => ref.watch(agentApiProvider).listAll(),
 );
+
+/// 单个智能体的档案（详情页）。family 参数是 agentId，key 变了就是换一个人重取。
+///
+/// autoDispose：离开就丢、回来重取——这四个值 Agent 自己可能刚改过（授权卡那条路），
+/// 详情页留着旧的一份反而是在报旧账（与 usageStatsProvider 同一口径）。
+final agentDetailProvider = FutureProvider.family.autoDispose<Agent, int>(
+  (ref, agentId) => ref.watch(agentApiProvider).detail(agentId),
+);

@@ -10,6 +10,10 @@ class Agent {
     required this.avatars,
     required this.avatarKeys,
     required this.status,
+    this.gender,
+    this.age,
+    this.likes,
+    this.persona,
     this.systemPrompt,
     this.createTime,
     this.updateTime,
@@ -28,6 +32,10 @@ class Agent {
       avatarKeys: hasAvatar ? [json['avatarKey'] as String? ?? ''] : const [],
       systemPrompt: json['systemPrompt'] as String?,
       status: json['status'] as String? ?? 'CREATED',
+      gender: json['gender'] as String?,
+      age: (json['age'] as num?)?.toInt(),
+      likes: json['likes'] as String?,
+      persona: json['persona'] as String?,
       createTime: _time(json['createTime']),
       updateTime: _time(json['updateTime']),
     );
@@ -43,6 +51,21 @@ class Agent {
   final List<String> avatarKeys;
 
   final String status;
+
+  /// 性别：MALE / FEMALE / UNKNOWN。库里 NOT NULL 带默认，正常响应不会缺；
+  /// 可空只兜"后端哪天把序列化改成 non_null、这个键整个消失"那一回归（addenda §5），
+  /// 届时的显示口径是 `—`，不是空白，也不是"未知性别"。
+  final String? gender;
+
+  /// 年纪（岁）；null = 未设定。0 是一个真值（后端 Task 2 为此单独补过用例），不许当空处理。
+  final int? age;
+
+  /// 喜好，逗号分隔原串。切法与后端 `PersonaPrompt.likesOf` 同一口径（逗号 + trim + 丢空）——
+  /// 存储一份、切法也得是一份，端上不另猜一套规则。
+  final String? likes;
+
+  /// 人格描述，一段话；空白与缺失在界面上整块不出现（addenda §2）。
+  final String? persona;
 
   /// 角色设定。会话接口上线前，列表第二行借它当摘要。
   final String? systemPrompt;

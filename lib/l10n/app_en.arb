@@ -120,5 +120,26 @@
   "confirmApproved": "Approved",
   "confirmDenied": "Denied",
   "confirmExpired": "Expired, not applied",
-  "msgAuthorization": "Waiting for your confirmation"
+  "msgAuthorization": "Waiting for your confirmation",
+  "agentDetailTitle": "Agent profile",
+  "agentDetailGender": "Gender",
+  "agentDetailGenderMale": "Male",
+  "agentDetailGenderFemale": "Female",
+  "agentDetailAge": "Age",
+  "agentDetailAgeSuffix": "{n} years old",
+  "@agentDetailAgeSuffix": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "agentDetailLikes": "Likes",
+  "agentDetailPersona": "Persona",
+  "agentDetailNotFound": "No such agent — it may have been deleted, or it isn't yours.",
+  "agentDetailLoadFailed": "Couldn't load profile. Tap to retry.",
+  "agentDetailStatusCreated": "Created",
+  "agentDetailStatusRunning": "Running",
+  "agentDetailStatusSuspended": "Suspended",
+  "agentDetailStatusBanned": "Banned"
 }

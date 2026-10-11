@@ -129,5 +129,26 @@
   "confirmApproved": "已同意",
   "confirmDenied": "已拒绝",
   "confirmExpired": "已过期，未执行",
-  "msgAuthorization": "等待你的确认"
+  "msgAuthorization": "等待你的确认",
+  "agentDetailTitle": "智能体档案",
+  "agentDetailGender": "性别",
+  "agentDetailGenderMale": "男",
+  "agentDetailGenderFemale": "女",
+  "agentDetailAge": "年纪",
+  "agentDetailAgeSuffix": "{n} 岁",
+  "@agentDetailAgeSuffix": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "agentDetailLikes": "喜好",
+  "agentDetailPersona": "人格描述",
+  "agentDetailNotFound": "没有这个智能体：它可能已被删除，或不在你名下。",
+  "agentDetailLoadFailed": "档案加载失败，点击重试",
+  "agentDetailStatusCreated": "已创建",
+  "agentDetailStatusRunning": "运行中",
+  "agentDetailStatusSuspended": "已挂起",
+  "agentDetailStatusBanned": "已封禁"
 }

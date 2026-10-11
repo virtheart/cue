@@ -60,6 +60,10 @@ class _FakeAgentApi implements AgentApi {
   @override
   Future<List<Agent>> listAll() =>
       pending ? Completer<List<Agent>>().future : Future.value(records);
+
+  @override
+  Future<Agent> detail(int id) async =>
+      records.firstWhere((agent) => agent.id == id);
 }
 
 /// 让列表第一次就失败，用来验失败态与"重试"这一行。
@@ -68,6 +72,10 @@ class _FailingAgentApi implements AgentApi {
 
   @override
   Future<List<Agent>> listAll() async =>
+      throw const Failure.local(FailureKind.offline);
+
+  @override
+  Future<Agent> detail(int id) async =>
       throw const Failure.local(FailureKind.offline);
 }
 

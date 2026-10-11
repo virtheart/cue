@@ -28,6 +28,13 @@ class AgentApi {
     return all;
   }
 
+  /// 单个智能体的档案（详情页）。不进列表缓存——列表里可能没有这一条，
+  /// 而归属由后端按登录态收口：不存在、已删除、属于别人，一律 404。
+  Future<Agent> detail(int id) => _http.get<Agent>(
+    '/agent/$id',
+    decode: (data) => Agent.fromJson((data as Map).cast<String, dynamic>()),
+  );
+
   Future<_Page> _page(int current) => _http.get(
     '/agent/page',
     query: {'current': current, 'size': _pageSize},

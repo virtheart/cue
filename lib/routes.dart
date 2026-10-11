@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import 'pages/agent/agent_detail_page.dart';
 import 'pages/auth/login_page.dart';
 import 'pages/chat/chat_page.dart';
 import 'pages/contacts/contacts_page.dart';
@@ -14,6 +15,7 @@ abstract final class RoutePath {
   static const login = '/login';
   static const chat = '/chat';
   static const agents = '/agents';
+  static const agentDetail = '/agent-detail';
   static const contacts = '/contacts';
   static const tokens = '/tokens';
   static const profile = '/profile';
@@ -33,6 +35,13 @@ GoRouter createAppRouter({String initialLocation = RoutePath.agents}) {
       GoRoute(
         path: RoutePath.chat,
         builder: (context, state) => ChatPage(agentId: state.extra as int),
+      ),
+      // 详情页也在 shell 之外，只读。入口本轮刻意不接（spec §5：③ 的"点头像进详情"负责），
+      // 这一支先把 extra→agentId 的接线钉住，③ 只需 context.push(RoutePath.agentDetail, extra: id)。
+      GoRoute(
+        path: RoutePath.agentDetail,
+        builder: (context, state) =>
+            AgentDetailPage(agentId: state.extra as int),
       ),
       // 设置页在 shell 之外：从"我的"推进去，返回时回到原 tab。
       GoRoute(

@@ -322,4 +322,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get msgAuthorization => 'Waiting for your confirmation';
+
+  @override
+  String get agentDetailTitle => 'Agent profile';
+
+  @override
+  String get agentDetailGender => 'Gender';
+
+  @override
+  String get agentDetailGenderMale => 'Male';
+
+  @override
+  String get agentDetailGenderFemale => 'Female';
+
+  @override
+  String get agentDetailAge => 'Age';
+
+  @override
+  String agentDetailAgeSuffix(int n) {
+    return '$n years old';
+  }
+
+  @override
+  String get agentDetailLikes => 'Likes';
+
+  @override
+  String get agentDetailPersona => 'Persona';
+
+  @override
+  String get agentDetailNotFound =>
+      'No such agent — it may have been deleted, or it isn\'t yours.';
+
+  @override
+  String get agentDetailLoadFailed => 'Couldn\'t load profile. Tap to retry.';
+
+  @override
+  String get agentDetailStatusCreated => 'Created';
+
+  @override
+  String get agentDetailStatusRunning => 'Running';
+
+  @override
+  String get agentDetailStatusSuspended => 'Suspended';
+
+  @override
+  String get agentDetailStatusBanned => 'Banned';
 }
