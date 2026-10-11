@@ -304,4 +304,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bannerNewMessage => 'New message';
+
+  @override
+  String get confirmApprove => 'Approve';
+
+  @override
+  String get confirmDeny => 'Deny';
+
+  @override
+  String get confirmApproved => 'Approved';
+
+  @override
+  String get confirmDenied => 'Denied';
+
+  @override
+  String get confirmExpired => 'Expired, not applied';
+
+  @override
+  String get msgAuthorization => 'Waiting for your confirmation';
 }

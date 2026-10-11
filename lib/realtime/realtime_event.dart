@@ -14,6 +14,15 @@ class RealtimeEvent {
       type == MessageCreatedEvent.eventType
       ? MessageCreatedEvent.fromData(data)
       : null;
+
+  /// `message.updated` 的视图；`messageId` 缺或为空时返回 null——改不到东西的事件不该往下传。
+  ///
+  /// 事件本身照出（解析层不按 type 筛）：这里给 null 只是"这一支没人消费"，不是把信封丢掉。
+  MessageUpdatedEvent? get messageUpdated =>
+      type == MessageUpdatedEvent.eventType &&
+          (data['messageId'] as String?)?.isNotEmpty == true
+      ? MessageUpdatedEvent.fromData(data)
+      : null;
 }
 
 /// `message.created` 的载荷：只叫醒，不承载正文——消费方拿 `conversationId`/`seq` 去 REST 拉增量。
@@ -59,6 +68,49 @@ class MessageCreatedEvent {
 
   /// epoch 毫秒，无时区歧义。
   final int lastMessageAt;
+}
+
+/// `message.updated`：一条已存在的消息内容换了（②的授权卡点完之后）。
+///
+/// 带**整份新 content**，消费方按 [messageId] 整体替换那一条，不做字段合并
+/// （后端 `MessageWriter.updateAndPublish` 就是整份覆盖，没有差量可合）。
+class MessageUpdatedEvent {
+  const MessageUpdatedEvent({
+    required this.conversationId,
+    required this.messageId,
+    required this.seq,
+    required this.type,
+    required this.content,
+    required this.updatedAt,
+  });
+
+  factory MessageUpdatedEvent.fromData(Map<String, dynamic> data) =>
+      MessageUpdatedEvent(
+        conversationId: data['conversationId'] as String? ?? '',
+        messageId: data['messageId'] as String? ?? '',
+        seq: (data['seq'] as num?)?.toInt() ?? 0,
+        type: data['type'] as String? ?? '',
+        content: data['content'] as String? ?? '',
+        updatedAt: (data['updatedAt'] as num?)?.toInt() ?? 0,
+      );
+
+  /// 信封上的事件名；[RealtimeEvent.messageUpdated] 用它分派。
+  static const eventType = 'message.updated';
+
+  final String conversationId;
+  final String messageId;
+
+  /// 那条消息的 seq：端上判断要不要重取整页用。
+  final int seq;
+
+  /// 消息展示类型，与创建时同一个值。
+  final String type;
+
+  /// 与库里 `content` 同形的一段 JSON 文本（二次解析归消费方，本层不碰）。
+  final String content;
+
+  /// epoch 毫秒。
+  final int updatedAt;
 }
 
 /// JSON 文本 → 事件；不是 JSON / 顶层不是对象 / 没有（或不是）字符串 type / data 在但不是对象 → null。

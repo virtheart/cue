@@ -212,13 +212,8 @@ class _ConversationRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    // 非文本类型的摘要词跟 App 语言走，所以后端给类型、这里查文案。
-    final digest = switch (conversation.lastType) {
-      'IMAGE' => l10n.digestImage,
-      'FILE' => l10n.digestFile,
-      'ORDER' => l10n.digestOrder,
-      _ => conversation.lastDigest ?? '',
-    };
+    // 非文本类型的摘要词跟 App 语言走：后端给类型，映射表在 utils/labels.dart。
+    final digest = conversationDigest(conversation, l10n);
     return InkWell(
       onTap: () => context.push(
         RoutePath.chat,

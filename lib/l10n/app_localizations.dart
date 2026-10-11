@@ -661,6 +661,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新消息'**
   String get bannerNewMessage;
+
+  /// No description provided for @confirmApprove.
+  ///
+  /// In zh, this message translates to:
+  /// **'同意'**
+  String get confirmApprove;
+
+  /// No description provided for @confirmDeny.
+  ///
+  /// In zh, this message translates to:
+  /// **'拒绝'**
+  String get confirmDeny;
+
+  /// No description provided for @confirmApproved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已同意'**
+  String get confirmApproved;
+
+  /// No description provided for @confirmDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已拒绝'**
+  String get confirmDenied;
+
+  /// No description provided for @confirmExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'已过期，未执行'**
+  String get confirmExpired;
+
+  /// No description provided for @msgAuthorization.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待你的确认'**
+  String get msgAuthorization;
 }
 
 class _AppLocalizationsDelegate

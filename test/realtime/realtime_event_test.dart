@@ -60,11 +60,55 @@ void main() {
 
     test('未知 type 照常解析——筛选是消费方的事，解析层不筛', () {
       final event = parseRealtimeEvent(
-        '{"v":1,"type":"message.updated","data":{"x":1}}',
+        '{"v":1,"type":"agent.updated","data":{"x":1}}',
       )!;
 
-      expect(event.type, 'message.updated');
+      expect(event.type, 'agent.updated');
       expect(event.data, {'x': 1});
+      // 取用器只按 type 给视图，不认识的一律 null，绝不把事件本身弄丢。
+      expect(event.messageCreated, isNull);
+      expect(event.messageUpdated, isNull);
+    });
+
+    test('message.updated 解出整份新 content', () {
+      final event = parseRealtimeEvent(
+        '{"v":1,"type":"message.updated","data":{"conversationId":"c1",'
+        '"messageId":"m1","seq":8,"type":"AUTHORIZATION",'
+        '"content":"{\\"status\\":\\"EXPIRED\\"}","updatedAt":1700000000000}}',
+      );
+
+      final updated = event!.messageUpdated!;
+      expect(updated.conversationId, 'c1');
+      expect(updated.messageId, 'm1');
+      expect(updated.seq, 8);
+      expect(updated.type, 'AUTHORIZATION');
+      // content 是一段 JSON 字符串，解析层不许替它二次解析：整份替换的语义归 applyUpdated。
+      expect(updated.content, '{"status":"EXPIRED"}');
+      expect(updated.updatedAt, 1700000000000);
+    });
+
+    test('message.updated 没有 messageId 时按不可用处理', () {
+      final event = parseRealtimeEvent(
+        '{"v":1,"type":"message.updated","data":{"conversationId":"c1"}}',
+      );
+
+      // 改不到东西的事件不往下传，但事件本身照出——解析层不按 type 筛这条纪律不许破。
+      expect(event, isNotNull);
+      expect(event!.type, 'message.updated');
+      expect(event.messageUpdated, isNull);
+    });
+
+    test('message.updated 缺字段按缺省收下（seq/updatedAt 缺席得 0，不是抛）', () {
+      final event = parseRealtimeEvent(
+        '{"v":1,"type":"message.updated","data":{"messageId":"m1"}}',
+      )!;
+
+      final updated = event.messageUpdated!;
+      expect(updated.conversationId, '');
+      expect(updated.seq, 0);
+      expect(updated.type, '');
+      expect(updated.content, '');
+      expect(updated.updatedAt, 0);
     });
 
     test('不是 JSON / 顶层不是对象 / 缺 type / data 不是对象 → null', () {

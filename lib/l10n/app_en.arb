@@ -114,5 +114,11 @@
   "themeLight": "Light",
   "themeDark": "Dark",
   "settingsLogout": "Sign out",
-  "bannerNewMessage": "New message"
+  "bannerNewMessage": "New message",
+  "confirmApprove": "Approve",
+  "confirmDeny": "Deny",
+  "confirmApproved": "Approved",
+  "confirmDenied": "Denied",
+  "confirmExpired": "Expired, not applied",
+  "msgAuthorization": "Waiting for your confirmation"
 }

@@ -125,6 +125,21 @@ class RealtimeBridge {
   }
 
   void _onEvent(RealtimeEvent event) {
+    // 改一条已存在的消息：先于 created 判，两条各走各的取用器，互不遮蔽。
+    final updated = event.messageUpdated;
+    if (updated != null) {
+      // 只改当前开着的那一页。人不在那个会话上时什么都不做：回来按 sinceSeq 拉增量自然会拿到。
+      if (updated.conversationId == _ref.read(activeConversationIdProvider)) {
+        final applied = _ref
+            .read(chatMessagesProvider(updated.conversationId).notifier)
+            .applyUpdated(updated);
+        if (!applied) {
+          // 这一页还没有那条消息：当"需要重取增量"办，别悄悄丢掉这次更新。
+          unawaited(_appendSince(updated.conversationId));
+        }
+      }
+      return;
+    }
     final created = event.messageCreated;
     if (created == null) {
       return; // 未知 type 一律忽略（冻结契约）

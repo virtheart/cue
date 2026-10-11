@@ -1,10 +1,24 @@
 import '../l10n/app_localizations.dart';
+import '../models/conversation.dart';
 import '../models/user.dart';
 import '../network/http.dart';
 
 /// 一个人的显示名：昵称没填（后端可能给空串）就回用户名。我的页与消息气泡两侧都取这一句。
 String displayName(User user) =>
     (user.nickname?.isEmpty ?? true) ? user.username : user.nickname!;
+
+/// 会话行那一句摘要：非 TEXT 的类型后端摘要恒为空串（`MessageWriter.digest`），
+/// 所以这一类一律按 `lastType` 查本地文案——授权卡那条不给，列表里就是一片空白。
+///
+/// 类型与文案的对应只有这一处：会话列表读它，加一种展示类型只动这里的 switch。
+String conversationDigest(Conversation conversation, AppLocalizations l10n) =>
+    switch (conversation.lastType) {
+      'IMAGE' => l10n.digestImage,
+      'FILE' => l10n.digestFile,
+      'ORDER' => l10n.digestOrder,
+      'AUTHORIZATION' => l10n.msgAuthorization,
+      _ => conversation.lastDigest ?? '',
+    };
 
 /// 把一次请求失败渲染成当前语言的一句话。
 ///

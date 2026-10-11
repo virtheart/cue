@@ -188,6 +188,46 @@ Message _message({
   'createTime': '2026-10-09T09:00:00.000',
 });
 
+/// 授权卡 content 的形状：与后端 `ConfirmService.cardContent` 冻结的那份一一对应。
+String _authContent(String status) =>
+    '{"toolCallId":"call-1","status":"$status",'
+    '"title":"「小联」想更新自己的设定","toolName":"agent_update_persona",'
+    '"fields":[{"key":"age","label":"年纪","oldValue":"25","newValue":"33"}]}';
+
+/// 落进这一页的一张授权卡（走真解码，不手工搭载荷）。
+Message _authCard({
+  required String id,
+  required int seq,
+  required String status,
+}) => Message.fromJson({
+  'id': id,
+  'conversationId': 'c1',
+  'seq': seq,
+  'senderType': 'AGENT',
+  'type': 'AUTHORIZATION',
+  'status': 'FINAL',
+  'content': _authContent(status),
+  'createTime': '2026-10-09T09:00:00.000',
+});
+
+/// 服务端那侧发出来的 `message.updated` 信封（走桥里的真实解析路径）。
+RealtimeEvent _updated({
+  required String conversationId,
+  required String messageId,
+  required String status,
+  int seq = 8,
+}) => RealtimeEvent(
+  type: MessageUpdatedEvent.eventType,
+  data: {
+    'conversationId': conversationId,
+    'messageId': messageId,
+    'seq': seq,
+    'type': 'AUTHORIZATION',
+    'content': _authContent(status),
+    'updatedAt': 1759999999999,
+  },
+);
+
 /// 服务端那侧发出来的 `message.created` 信封（走桥里的真实解析路径）。
 RealtimeEvent _created({
   required String conversationId,
@@ -667,5 +707,80 @@ void main() {
     await tester.pump(const Duration(seconds: 16));
     await tester.pump();
     expect(api.sinceSeqs.length, callsAfterReply);
+  });
+
+  testWidgets('本会话的 message.updated：整卡就地换掉，一次重取都不发', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(
+      records: [_c1, _c2],
+      room: [
+        _message(id: 'm1', seq: 1, senderType: 'USER', text: '改下我的年纪'),
+        _authCard(id: 'card-1', seq: 2, status: 'PENDING'),
+      ],
+    );
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    await _openChat(tester);
+
+    expect(find.text('同意'), findsOneWidget);
+    expect(find.text('等待你的确认'), findsOneWidget);
+    final fetchesBefore = api.sinceSeqs.length;
+
+    // 别的会话的改卡事件：这一页一张都不该动，也不许为此重取。
+    realtime.eventsController.add(
+      _updated(conversationId: 'c2', messageId: 'card-1', status: 'ALLOWED'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('同意'), findsOneWidget);
+    expect(find.text('已同意'), findsNothing);
+    expect(api.sinceSeqs.length, fetchesBefore);
+
+    realtime.eventsController.add(
+      _updated(conversationId: 'c1', messageId: 'card-1', status: 'ALLOWED'),
+    );
+    await tester.pumpAndSettle();
+
+    // 卡自己变成已同意（Task 7 的整份 content 替换），按钮整个不出现。
+    expect(find.text('已同意'), findsOneWidget);
+    expect(find.text('同意'), findsNothing);
+    expect(find.text('拒绝'), findsNothing);
+    // 就地替换：不重取整页（事件带的就是新真相）。
+    expect(api.sinceSeqs.length, fetchesBefore);
+    final page = _containerOf(tester)
+        .read(chatMessagesProvider('c1'))
+        .requireValue;
+    expect(page, hasLength(2));
+    expect((page.last.payload as AuthorizationPayload).status, 'ALLOWED');
+  });
+
+  testWidgets('改的那条不在这一页：桥去重取增量，而不是悄悄丢掉这次更新', (tester) async {
+    final realtime = _FakeRealtimeService();
+    addTearDown(realtime.dispose);
+    final api = _FakeConversationApi(
+      records: [_c1, _c2],
+      room: [
+        _message(id: 'm1', seq: 1, senderType: 'USER', text: '你好'),
+        _message(id: 'm2', seq: 2, senderType: 'AGENT', text: '第一条回复'),
+      ],
+    );
+    await tester.pumpWidget(_wrap(realtime: realtime, conversationApi: api));
+    await tester.pumpAndSettle();
+    await _openChat(tester);
+    expect(api.sinceSeqs, [null]); // 只有首拉
+
+    // 卡片是这一页还没翻到的那一条（用户还没滚到 / 首拉时还没落库）。
+    realtime.eventsController.add(
+      _updated(
+        conversationId: 'c1',
+        messageId: 'card-9',
+        status: 'ALLOWED',
+        seq: 9,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // applyUpdated 返回 false ⇒ 桥按"需要重取增量"办：本地最大 seq 2 那一拉必须真的发生。
+    expect(api.sinceSeqs, [null, 2]);
   });
 }

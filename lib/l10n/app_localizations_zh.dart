@@ -299,4 +299,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get bannerNewMessage => '新消息';
+
+  @override
+  String get confirmApprove => '同意';
+
+  @override
+  String get confirmDeny => '拒绝';
+
+  @override
+  String get confirmApproved => '已同意';
+
+  @override
+  String get confirmDenied => '已拒绝';
+
+  @override
+  String get confirmExpired => '已过期，未执行';
+
+  @override
+  String get msgAuthorization => '等待你的确认';
 }

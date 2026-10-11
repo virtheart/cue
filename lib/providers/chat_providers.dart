@@ -162,6 +162,32 @@ class ChatMessagesController extends AsyncNotifier<List<Message>> {
     ]..sort((a, b) => a.seq.compareTo(b.seq));
     state = AsyncData(merged);
   }
+
+  /// 就地替换一条已存在的消息（授权卡点完之后）。
+  ///
+  /// 返回 false 表示这一页里没有那条消息——那说明用户还没翻到它，
+  /// 交给调用方去重取比悄悄丢掉这次更新诚实。
+  /// 整份 content 覆盖、不改 seq、不重取整页：事件带回来的就是那条消息的新真相
+  ///（后端那边也刻意没动会话行的游标与摘要，Task 7）。
+  bool applyUpdated(MessageUpdatedEvent event) {
+    final current = state.value;
+    if (current == null) {
+      return false; // 首拉还没到手：它取的就是最新快照，改与不改都会对上
+    }
+    final at = current.indexWhere((message) => message.id == event.messageId);
+    if (at < 0) {
+      return false;
+    }
+    // 解不开的新 content 在这里抛：这一页原样保留，调用方重试即可，
+    // 不许把"没改成"写成"改好了"。
+    final patched = Message.replaceAuthContent(
+      current[at],
+      type: event.type,
+      content: event.content,
+    );
+    state = AsyncData([...current]..[at] = patched);
+    return true;
+  }
 }
 
 final chatMessagesProvider = AsyncNotifierProvider.family

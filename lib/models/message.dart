@@ -4,13 +4,14 @@ import 'dart:convert';
 ///
 /// 加一种展示（例如未来的支付凭证、行程卡）= 这里加一个值 + 后端存同名字符串 +
 /// `message_bubble.dart` 的 switch 加一个分支；消息表和接口都不动。
-enum MessageType { text, image, file, order, unknown }
+enum MessageType { text, image, file, order, authorization, unknown }
 
 MessageType messageTypeFromCode(String? code) => switch (code) {
   'TEXT' => MessageType.text,
   'IMAGE' => MessageType.image,
   'FILE' => MessageType.file,
   'ORDER' => MessageType.order,
+  'AUTHORIZATION' => MessageType.authorization,
   _ => MessageType.unknown,
 };
 
@@ -88,6 +89,41 @@ final class OrderPayload extends MessagePayload {
   final List<OrderItem> items;
 }
 
+/// 授权卡上的一行改动：旧值 → 新值。
+final class AuthorizationField {
+  const AuthorizationField({
+    required this.label,
+    required this.oldValue,
+    required this.newValue,
+  });
+
+  final String label;
+  final String oldValue;
+  final String newValue;
+}
+
+/// 未决授权：Agent 想改自己的设定，等用户点头。
+///
+/// [status] 是 PENDING / ALLOWED / DENIED / EXPIRED。别的值一律按"已作废"渲染——
+/// 后端加第五种状态时，端上宁可少一对按钮，也不能让用户去点一次已经作废的确认。
+final class AuthorizationPayload extends MessagePayload {
+  const AuthorizationPayload({
+    required this.toolCallId,
+    required this.toolName,
+    required this.title,
+    required this.status,
+    required this.fields,
+  });
+
+  final String toolCallId;
+  final String toolName;
+  final String title;
+  final String status;
+  final List<AuthorizationField> fields;
+
+  bool get actionable => status == 'PENDING';
+}
+
 /// 类型不认识或 JSON 解析失败时的兜底：保住"这条消息存在"这件事，再显示原始内容。
 final class UnknownPayload extends MessagePayload {
   const UnknownPayload({required this.code, required this.raw});
@@ -126,6 +162,28 @@ class Message {
       time: DateTime.tryParse(json['createTime'] as String? ?? ''),
     );
   }
+
+  /// 用整份新 content 重建那一条授权卡（`message.updated` 的唯一入口，Task 7 不给差量）。
+  ///
+  /// 与 [Message.fromJson] 的差别只有一处、而且是故意的：解不开就抛。改一条消息时
+  /// 这份 content 就是新真相，悄悄落回 unknown 等于把"没改成"演成"改好了"，
+  /// 用户面前还是一对能点的按钮。列表那条路（[Message.fromJson]）仍按 unknown 兜——
+  /// 一条坏消息不该让整页打不开。
+  factory Message.replaceAuthContent(
+    Message before, {
+    required String type,
+    required String content,
+  }) => Message(
+    id: before.id,
+    conversationId: before.conversationId,
+    seq: before.seq,
+    senderType: before.senderType,
+    senderId: before.senderId,
+    type: messageTypeFromCode(type),
+    payload: _authorization(_asObjectStrict(content), type),
+    status: before.status,
+    time: before.time,
+  );
 
   final String id;
   final String conversationId;
@@ -183,9 +241,37 @@ class Message {
               ),
         ],
       ),
+      MessageType.authorization => _authorization(object, code),
       MessageType.text ||
       MessageType.unknown => UnknownPayload(code: code, raw: raw),
     };
+  }
+
+  /// 解不出 toolCallId 就按 unknown 收：一张点不动的卡比一张没有的卡更容易骗人。
+  static MessagePayload _authorization(
+    Map<String, dynamic> object,
+    String? code,
+  ) {
+    final toolCallId = object['toolCallId'] as String? ?? '';
+    if (toolCallId.isEmpty) {
+      return UnknownPayload(code: code, raw: '${object['title'] ?? ''}');
+    }
+    return AuthorizationPayload(
+      toolCallId: toolCallId,
+      toolName: object['toolName'] as String? ?? '',
+      title: object['title'] as String? ?? '',
+      status: object['status'] as String? ?? 'PENDING',
+      // 不可变：本仓契约是解码产物里的列表一律不可变，载荷只许整体换掉、不许就地改。
+      fields: List.unmodifiable([
+        for (final field in (object['fields'] as List? ?? const []))
+          if (field is Map)
+            AuthorizationField(
+              label: '${field['label'] ?? ''}',
+              oldValue: '${field['oldValue'] ?? ''}',
+              newValue: '${field['newValue'] ?? ''}',
+            ),
+      ]),
+    );
   }
 
   static Map<String, dynamic>? _asObject(String raw) {
@@ -198,5 +284,14 @@ class Message {
     } on FormatException {
       return null;
     }
+  }
+
+  /// [Message.replaceAuthContent] 专用：解不开就抛，不返回 null 让调用方自己猜。
+  static Map<String, dynamic> _asObjectStrict(String raw) {
+    final object = _asObject(raw);
+    if (object == null) {
+      throw const FormatException('授权卡的 content 不是 JSON 对象');
+    }
+    return object;
   }
 }

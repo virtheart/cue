@@ -3,6 +3,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../api/agent_api.dart';
 import '../api/auth_api.dart';
+import '../api/confirm_api.dart';
 import '../api/conversation_api.dart';
 import '../api/file_api.dart';
 import '../api/usage_api.dart';
@@ -38,6 +39,11 @@ final agentApiProvider = Provider<AgentApi>(
 
 final conversationApiProvider = Provider<ConversationApi>(
   (ref) => ConversationApi(ref.watch(httpProvider)),
+);
+
+/// 授权决策（同意/拒绝一张授权卡）。测试里 override 成记账的假件。
+final confirmApiProvider = Provider<ConfirmApi>(
+  (ref) => ConfirmApi(ref.watch(httpProvider)),
 );
 
 final usageApiProvider = Provider<UsageApi>(

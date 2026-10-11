@@ -1,11 +1,36 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/message.dart';
+import '../network/http.dart';
+import '../providers/app_providers.dart';
 import '../utils/format.dart';
+import '../utils/labels.dart';
 import 'app_avatar.dart';
 import 'app_image.dart';
+
+/// 版式常量：卡片类的尺寸一律从这几个数减出来，别处不许再写一遍同样的数。
+///
+/// 一行可用宽 = 屏宽 − 2×（页面左右留白 + 头像列 + 气泡内边距 + 卡片内边距）；
+/// 气泡的内容列本来就撑满到这么多（`MessageBubble` 的 `width: double.infinity`），
+/// 所以卡片不需要额外的宽度魔数——它继承的就是这条减法的结果。
+const double _pagePadding = 12;
+const double _bubblePadding = 12;
+const double _bubbleVerticalPadding = 8;
+const double _bubbleRadius = 14;
+
+/// 卡片自己的内边距与圆角：内嵌面的圆角必须比外层小一档，否则两条弧线打架。
+const double _cardPadding = 12;
+const double _cardRadius = _bubbleRadius - 4;
+
+/// 徽章的圆角：与订单卡右上角那块、列表未读角标同一档。
+const double _badgeRadius = 10;
+
+/// 规则 5「触控目标不小于 44×44」：FilledButton 的默认最小尺寸是 Size(64, 40)
+///（filled_button.dart 的 defaultMinimumSize），卡片上两个按钮的高度一起顶到 44。
+const Size _touchTarget = Size(64, 44);
 
 /// 一条消息。渲染按 `MessagePayload` 的具体类型 switch 分派，加新类型只动一处。
 ///
@@ -46,7 +71,10 @@ class MessageBubble extends StatelessWidget {
     final mine = message.fromMe;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: _pagePadding,
+        vertical: 6,
+      ),
       child: Row(
         // 顶对齐：头像与名称落在同一行（底对齐会让头像沉到气泡底下，两者对不上）。
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -74,14 +102,14 @@ class MessageBubble extends StatelessWidget {
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                    horizontal: _bubblePadding,
+                    vertical: _bubbleVerticalPadding,
                   ),
                   decoration: BoxDecoration(
                     color: mine
                         ? theme.colorScheme.primaryContainer
                         : theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(_bubbleRadius),
                   ),
                   child: _messageBody(context, message),
                 ),
@@ -117,6 +145,9 @@ Widget _messageBody(BuildContext context, Message message) =>
       final MediaPayload payload => _MediaBody(payload: payload),
       final FilePayload payload => _FileBody(payload: payload),
       final OrderPayload payload => _OrderBody(payload: payload),
+      final AuthorizationPayload payload => _AuthorizationBody(
+        payload: payload,
+      ),
       final UnknownPayload payload => _UnknownBody.fromPayload(payload),
     };
 
@@ -347,6 +378,212 @@ class _OrderBody extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 授权卡：整块有自己的面（底色 + 描边 + 圆角 + 内边距），与会话行那句"等待你的确认"相配。
+///
+/// 三段层级：标题行（titleSmall w700 + 状态徽章）/ 字段行（label 与「旧 → 新」按 2:3 分列，
+/// 永不互挤）/ 动作区（同意、拒绝）。
+///
+/// 已处理时按钮整个不出现，而不是留一个 `onPressed: null` 的按钮——
+/// 禁用态照样溅水花、照样被读屏报成可点件，然后静默 no-op。
+/// 卡片的状态权威是后端那条 `message.updated`：点成功之后不在端上乐观改卡，
+/// 在飞态一直撑到事件把整份 content 换掉（端上自改就是造第二份真相）。
+class _AuthorizationBody extends ConsumerStatefulWidget {
+  const _AuthorizationBody({required this.payload});
+
+  final AuthorizationPayload payload;
+
+  @override
+  ConsumerState<_AuthorizationBody> createState() => _AuthorizationBodyState();
+}
+
+class _AuthorizationBodyState extends ConsumerState<_AuthorizationBody> {
+  /// 点下去到 `message.updated` 回来之间的那段：卡上必须看得出在动，也不许再发第二枪。
+  bool _busy = false;
+
+  Future<void> _decide(bool confirmed) async {
+    if (_busy) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(confirmApiProvider)
+          .decide(widget.payload.toolCallId, confirmed: confirmed);
+      // 成功：不动卡、不收在飞态——按钮与进度随整卡被换掉一起消失。状态的权威是后端那条
+      // `message.updated`（整份 content 替换），事件没来（WS 断着）时 REST 重取也会把它换成已定的。
+    } on Failure catch (failure) {
+      if (!mounted) {
+        return;
+      }
+      // 与会话页发消息失败同一条路：SnackBar 报 describeFailure 那句话，然后退回可点。
+      // 不新造文案，也就不存在"en 那份漏了"的可能。
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              describeFailure(failure, AppLocalizations.of(context)!),
+            ),
+          ),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    final payload = widget.payload;
+    final settled = !payload.actionable;
+    final muted = settled
+        ? theme.colorScheme.onSurfaceVariant
+        : theme.colorScheme.onSurface;
+    // 状态句子只出现一次，挂在右上角：待确认那句与会话行取的是同一个键。
+    final stateLabel = switch (payload.status) {
+      'ALLOWED' => l10n.confirmApproved,
+      'DENIED' => l10n.confirmDenied,
+      'PENDING' => l10n.msgAuthorization,
+      _ => l10n.confirmExpired,
+    };
+
+    return Container(
+      decoration: BoxDecoration(
+        // 气泡是 surfaceContainerHighest（压暗的一档），卡片面用 card 那一档抬起来，
+        // 再加描边——两块面不会糊在一起，列表里认出这块也靠它。
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(_cardRadius),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: _cardPadding,
+        vertical: _bubbleVerticalPadding,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            // 顶对齐：标题换行时图标与徽章都还贴着第一行，不会跟着往下漂。
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.how_to_reg_outlined,
+                color: settled
+                    ? theme.colorScheme.onSurfaceVariant
+                    : theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  payload.title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _AuthStateBadge(label: stateLabel, settled: settled),
+            ],
+          ),
+          // 字段段与动作段各自分段；没有字段（退化提议）时不叠两条线。
+          if (payload.fields.isNotEmpty) const Divider(height: 16),
+          for (final field in payload.fields)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                // 两列按 2:3 分：列宽由可用宽分出来，谁也不按内容收——
+                // 这是"旧 → 新 不许被挤成一坨"的结构保证（可用宽见文件头的减法）。
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      field.label,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 3,
+                    // 旧值与新值同一段文本：箭头与两个值永远同行，不会被拆到两行去。
+                    child: Text(
+                      '${field.oldValue}  →  ${field.newValue}',
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (payload.actionable) ...[
+            const Divider(height: 16),
+            Row(
+              children: [
+                FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: _touchTarget),
+                  onPressed: _busy ? null : () => _decide(true),
+                  child: Text(l10n.confirmApprove),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  style: FilledButton.styleFrom(minimumSize: _touchTarget),
+                  onPressed: _busy ? null : () => _decide(false),
+                  child: Text(l10n.confirmDeny),
+                ),
+                if (_busy) ...[
+                  const SizedBox(width: 12),
+                  // 这仓里"在飞"的既有表达就是这个（`_OlderButton`、输入条同一件）。
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 授权卡右上角那块状态徽章：形状沿用订单卡右上角，颜色按"未决 / 已定"分两档。
+class _AuthStateBadge extends StatelessWidget {
+  const _AuthStateBadge({required this.label, required this.settled});
+
+  final String label;
+  final bool settled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        // 未决才有底色：浅底绿字那档（secondaryContainer）是仓里"等你处理"的面。
+        // 已定的那张不铺底，只留描边——它不再要任何人做决定。
+        color: settled ? null : theme.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(_badgeRadius),
+        border: settled
+            ? Border.all(color: theme.colorScheme.outlineVariant)
+            : null,
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: settled
+              ? theme.colorScheme.onSurfaceVariant
+              : theme.colorScheme.onSecondaryContainer,
+        ),
       ),
     );
   }
